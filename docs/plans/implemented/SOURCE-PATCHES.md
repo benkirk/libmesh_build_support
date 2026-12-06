@@ -1,8 +1,15 @@
 # Plan: a per-package source-patch step, and libMesh's `BoundaryInfo::sync` fix as its first patch
 
-**Status: approved, not yet implemented.** What follows is the plan as written
-before the work, in the future tense. Amendments are appended at the end and
-never edit the body.
+**Status: implemented.** `apply_patches` and its linter are in
+`lib/patches.sh`, wired in through `declare_pkg`/`PKG_RULE` (`PKG_PATCHES`, and
+patches as stamp prerequisites). The first patch is
+`pkgs/libmesh/patches/0001-…`. The manifest field is in `relocate/validate.sh`.
+The tests are `test/patch-check.sh` (`checks.yml`) and `test/smoke/sync_amr.C`
+(`test/run.sh`). The contract is in `docs/EXTENDING.md`, and the `git apply`
+trap is in `docs/DESIGN.md`. Measured results are in **Evidence** at the end.
+
+Kept as the record of the design and why it was cut this way. **What follows
+is the plan as written before the work**, in the future tense.
 
 ## Context
 
@@ -164,3 +171,57 @@ The follow-ups are not needed:
 - libMesh's own cppunit test 81b178d88, because cppunit is not in the stack.
 - Distributed-mesh refined sync.
 - `stable`.
+
+## Evidence
+
+Measured 2026-12-05 on Apple Silicon (linux-aarch64, native), at 6abd6b1.
+
+**Unpatched.** The published `devel` images carry stock 1.7.9 (`f7374b3`) and
+stock 1.8.4 (`bleeding-109207f`). Against them the reproducer exits 134 serial
+on `malloc(): invalid size (unsorted)`, and on 4 ranks it ends in signal 6
+after `malloc(): corrupted top size`. That is opt-mode heap corruption, not
+the dbg assert. The new `test/run.sh`, run in place in the 1.7.9 image, passes
+everything up to `--- sync_amr serial` and fails there.
+
+**The step, without building.** `test/patch-check.sh` passes all eight cases.
+With `GIT_CEILING_DIRECTORIES` removed, its first case fails: `git apply`
+reports success and leaves the file unchanged, because the scratch tree sits
+inside another repository. That is the trap DESIGN.md now records.
+
+**Full builds.** Three `make all` runs went in parallel compose projects, each
+with a fresh build root, through `distcheck` and `installer-check`:
+
+| build | patch step (from `libmesh.log`) | `sync_amr` | `make all` |
+|---|---|---|---|
+| `default`, tarball | 0001 applied to 1.7.9 | 256/256 active, 3/3 levels in all 12 runs: serial and 4 ranks; in place, post-relocate, distcheck, installer-check | exit 0, 30.4 min |
+| `default`, `LIBMESH_SOURCE=git` | v1.7.9 checked out at 7517356a5d, 0001 applied, then `./bootstrap` | same | exit 0, 31.4 min |
+| `bleeding`, tarball | 0001 applied to 1.8.4 | same | exit 0, 32.3 min |
+
+Times are wall clock with all three running at once. Each manifest records
+0001 against its own version. Every validate reported 0 failures. Its warnings are the standing advisories:
+pre-slim residue, CPUID dispatch and the UCX GPU plugins. The default tarball
+(`e2877807…`, 129 MB) records the patch in its manifest:
+
+```
+"source_patches": {"libmesh": [{"file": "0001-Fix-BoundaryInfo-sync-with-refined-meshes.patch",
+  "origin": "upstream, https://github.com/libMesh/libmesh/commit/57fe09ff38deac383541fa952f4f2d0e492f3261",
+  "sha256": "39dd6740…"}]}
+```
+
+It also ships `etc/patches/libmesh/0001-….patch` and `libexec/sync_amr`.
+
+**Not verified:**
+
+- x86-64. CI covers it; Rosetta was not used.
+- The tarball re-bootstrap after a build-system patch. Detection is tested; the
+  `./bootstrap` branch is not, because no shipped patch needs it.
+- libMesh's own cppunit test (81b178d88).
+- Refined sync of a `DistributedMesh`.
+- `stable`.
+- FIN-S's 26/26, which belongs to the FIN-S session, against this `dist/` tarball.
+
+**Found, not changed:** `.github/scripts/inputs-sha.sh` hashes `pkgs`,
+`wrappers`, `mk`, `profiles`, `hooks` and `Makefile`, but not `lib/`. A change
+to `lib/build_common.sh` or `lib/patches.sh` therefore does not move the
+`devel` image tag. The patches themselves are under `pkgs/` and do move it.
+
