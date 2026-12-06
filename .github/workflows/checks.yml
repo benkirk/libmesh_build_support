@@ -104,6 +104,14 @@ jobs:
       - name: Submodule consumer path
         run: bash test/consumer-check.sh discovery
 
+      # The source-patch step (lib/patches.sh), every promise it makes, on a
+      # synthetic package inside an unrelated git repository -- applies, skips
+      # an unlisted version, refuses fuzz, refuses a patch already in the
+      # source, refuses a header without provenance -- then a lint of every
+      # real pkgs/*/patches/*.patch.  Git only; seconds.
+      - name: Source patches
+        run: bash test/patch-check.sh
+
       # The two files that decide what CI runs against.  bases.sh is the one
       # place the image list is read from, so if it stops emitting valid JSON
       # the stack.yml matrix fails to expand -- which shows up as a confusing
