@@ -67,7 +67,9 @@ ignore; it still found two real bugs, A36); Python compiles, including the
 summary renderer that otherwise runs only after a 50-minute build; `isa-scan.py
 --self-test`, because the x86 patterns cannot be exercised on an aarch64
 developer machine; `make -n all`, `make -j8 -n all`, `make help`,
-`make print-config`; `docker/bases.sh --json` is well formed; `docker compose
+`make print-config`; `test/consumer-check.sh discovery` and `test/patch-check.sh`
+(the source-patch step's promises, then a lint of every real patch);
+`docker/bases.sh --json` is well formed; `docker compose
 config`; `actionlint`; and every relative link and back-ticked `.md` path in
 tracked markdown resolves (`.github/scripts/check-md-links.py`). A second job
 builds the builder and verify images on all five bases — A14 is what happens
@@ -115,6 +117,7 @@ Each build job writes a block headed `<platform> · <blas> · <mpi>`:
 |---|---|
 | built on `<base>`, env from … | the lock actually used, or "a fresh conda-forge solve" — the outcome, not the request. An earlier version printed the input and claimed "from the checked-in lock" on a run that had solved from scratch (A37) |
 | tarball, size, packages | as shipped; `packages` from `etc/stack-manifest.json` |
+| source patches | `source_patches` from the same manifest: which `pkgs/*/patches/` were applied, or none |
 | glibc floor | requested vs **measured** over the final tree — the floor is checked, not asserted (A4) |
 | ISA baseline | what the wrappers capped to and the scan gated on |
 | libstdc++ | the runtime actually shipped, next to the gcc pin (A13) |

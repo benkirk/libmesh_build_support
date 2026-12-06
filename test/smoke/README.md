@@ -13,7 +13,9 @@ Two binaries, one Makefile: `smoke.c`, the MPI rank check whose contract is
 below, and libMesh's own `introduction_ex4`, built with `libmesh-config` and
 installed beside it, which `test/run.sh` runs in 1D/2D/3D, serial and on N
 ranks. `smoke.c` stays because its assertion is the one that catches a binary
-that is not really MPI-linked.
+that is not really MPI-linked. `sync_amr.C` is `BoundaryInfo::sync()` on a
+refined mesh, the reproducer for `pkgs/libmesh/patches/0001`, built and run
+like `introduction_ex4`.
 
 ## Contract
 

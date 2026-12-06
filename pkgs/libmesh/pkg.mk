@@ -11,12 +11,18 @@ PKG_URL     := https://github.com/libMesh/libmesh/releases/download/v$(LIBMESH_V
 LIBMESH_SOURCE  ?= tarball
 LIBMESH_GIT_URL ?= https://github.com/libMesh/libmesh.git
 LIBMESH_GIT_REF ?= v$(LIBMESH_VERSION)
+# patches/ is applied in both modes, to the versions each patch lists in its
+# Applies-To header.  'no' builds the source exactly as upstream shipped it --
+# for a LIBMESH_GIT_REF that already carries the fixes, which the patch step
+# would otherwise refuse as "already contains".  See lib/patches.sh.
+LIBMESH_PATCHES ?= yes
 
 # ':=' and not '?=': declare_pkg clears these to defined-but-empty after each
 # package, so a '?=' here would silently do nothing.  See mk/common.mk.
 PKG_SOURCE  := $(LIBMESH_SOURCE)
 PKG_GIT_URL := $(LIBMESH_GIT_URL)
 PKG_GIT_REF := $(LIBMESH_GIT_REF)
+PKG_PATCHES := $(LIBMESH_PATCHES)
 
 # PETSc only.  Note what is NOT here: v0's libMesh did not depend on Trilinos
 # and did not configure against it -- Trilinos was built as a sibling for

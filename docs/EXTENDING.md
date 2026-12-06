@@ -101,6 +101,7 @@ PKG_URL     := https://example.com/mysolver-2.1.0.tar.gz
 PKG_DEPS    := libmesh trilinos # other package names, space-separated; conda env is implicit
 PKG_STAGE   := build            # build (default) | optional
 PKG_SOURCE  := tarball          # tarball (default) | git
+PKG_PATCHES := yes              # yes (default) | no: skip patches/
 
 $(eval $(call declare_pkg))
 ```
@@ -123,7 +124,8 @@ then needs `PKG_GIT_URL` and `PKG_GIT_REF` (any tag, branch or SHA).
 `pkgs/libmesh/` is the worked example — it exposes the choice as
 `LIBMESH_SOURCE`, so `make LIBMESH_SOURCE=git build` switches it without editing
 a tracked file. **The stamp ignores version, URL and source mode** — delete it,
-or `make clean`, when changing *what* is built (`DESIGN.md`, constraints).
+or `make clean`, when changing *what* is built (`DESIGN.md`, constraints). It
+does track `build.sh` and `patches/*.patch`.
 
 ## `build.sh` contract
 
@@ -131,7 +133,7 @@ Receives `STACK`, `WORK`, `SRC_CACHE`, `CONDA_HOME`, `NPROC`, `MAKE_J_L`,
 `TARGET_PLATFORM`, `BLAS_PROVIDER`, `MPI_FAMILY`, `RPATH_MODE`, `ISA_BASELINE`,
 `USE_WRAPPERS`, `PROFILE`, the version pins, `TRILINOS_KOKKOS`,
 `TRILINOS_OPENMP`, `TOPDIR`, and its own `PKG_NAME` / `PKG_VERSION` / `PKG_URL` /
-`PKG_DIR` / `PKG_SOURCE` / `PKG_GIT_URL` / `PKG_GIT_REF`.
+`PKG_DIR` / `PKG_SOURCE` / `PKG_GIT_URL` / `PKG_GIT_REF` / `PKG_PATCHES`.
 
 Prefer `make $MAKE_J_L` over a bare `make -j$NPROC`: it carries a `-l` load cap,
 which is what keeps a shared build host usable.
@@ -142,7 +144,7 @@ set — which is where `-Wl,-rpath-link` comes from. Append to those rather than
 replacing them.
 
 Sourcing `lib/build_common.sh` gives you `activate_toolchain`, `list_build_env`,
-`download_src`, `fetch_git`, `fetch_src`, `log`, `require`, `clean_build_tmp`,
+`download_src`, `fetch_git`, `fetch_src`, `apply_patches`, `log`, `require`, `clean_build_tmp`,
 and a `BUILD_TMP` scratch directory. Call `list_build_env` right after
 `activate_toolchain` — when a build fails three hours in, the log is all you
 have. `fetch_src` dispatches on `PKG_SOURCE` and leaves the sources at the same
@@ -159,8 +161,30 @@ case "${PKG_SOURCE}" in
   git)     require git autoconf automake libtool ;;
 esac
 fetch_src
+apply_patches "${src}"
 [ "${PKG_SOURCE}" = git ] && ( cd "${src}" && ./bootstrap )
 ```
+
+**Patching upstream source.** `apply_patches` applies
+`<pkg>/patches/NNNN-<slug>.patch` in name order: `git format-patch -1 <sha>`
+output under a header saying where it came from.
+
+```
+Description: one line; indented lines below it with the reason
+Origin: upstream, <commit URL>          (or: local)
+Applied-Upstream: where it landed; which releases lack it
+Applies-To: 1.7.9 1.8.4                 (versions, never a range)
+Adapted: no | what changed to make it apply, and why
+```
+
+`git apply` takes it whole or not at all, with no fuzz. The build stops on a
+patch that does not apply, on a missing field, and on one the source already
+contains: drop that version from `Applies-To`, which is how a patch retires.
+`<PKG>_PATCHES=no` builds the source as shipped. A patch to `configure.ac`,
+`Makefile.am` or m4 sets `PATCHED_BUILD_INPUTS=yes`: regenerate configure then,
+even from a tarball. What was applied ships in `etc/patches/<pkg>/` and as
+`source_patches` in `etc/stack-manifest.json`. `pkgs/libmesh/patches/` is the
+worked example and `test/patch-check.sh` the contract.
 
 Three rules that matter:
 

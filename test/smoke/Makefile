@@ -69,6 +69,9 @@ LIBMESH_CONFIG := $(wildcard $(LIBMESH_DIR)/bin/libmesh-config)
 EX4_DIR        := $(LIBMESH_DIR)/examples/introduction/ex4
 EX4_SRC        := $(wildcard $(EX4_DIR)/*.C)
 EX4_BIN         = $(STACK)/libexec/introduction_ex4
+# BoundaryInfo::sync() on a refined mesh -- the case pkgs/libmesh/patches/0001
+# fixes.  Ours, not libMesh's, but built and installed exactly like ex4.
+SYNC_AMR_BIN    = $(STACK)/libexec/sync_amr
 MPICXX         ?= $(STACK)/bin/mpicxx
 
 .PHONY: all run clean
@@ -91,6 +94,15 @@ $(EX4_BIN): $(EX4_SRC) | $(BUILDDIR)
 	mkdir -p $(dir $@)
 	cp $(BUILDDIR)/introduction_ex4 $@
 endif
+
+all: $(SYNC_AMR_BIN)
+$(SYNC_AMR_BIN): sync_amr.C | $(BUILDDIR)
+	$(MPICXX) `METHOD=opt $(LIBMESH_CONFIG) --cppflags --cxxflags --include` \
+	  -o $(BUILDDIR)/sync_amr sync_amr.C \
+	  -Wl,-rpath-link,$(STACK)/lib \
+	  `METHOD=opt $(LIBMESH_CONFIG) --libs`
+	mkdir -p $(dir $@)
+	cp $(BUILDDIR)/sync_amr $@
 endif
 
 # --- Trilinos ---------------------------------------------------------------
@@ -163,4 +175,4 @@ run: $(SMOKE_BIN)
 	$(SMOKE_BIN)
 
 clean:
-	rm -rf $(BUILDDIR) $(SMOKE_BIN) $(EX4_BIN) $(TRILINOS_SMOKE_BIN)
+	rm -rf $(BUILDDIR) $(SMOKE_BIN) $(EX4_BIN) $(SYNC_AMR_BIN) $(TRILINOS_SMOKE_BIN)

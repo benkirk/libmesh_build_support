@@ -608,7 +608,10 @@ jobs:
                   "| packages | \(.package_count) |",
                   "| glibc floor | requested \(.glibc_floor_requested), measured \(.glibc_floor_measured) |",
                   "| ISA baseline | \(.isa_baseline) |",
-                  "| libstdc++ | \(.libstdcxx_version) (gcc pinned \(.gcc_version_requested)) |"
+                  "| libstdc++ | \(.libstdcxx_version) (gcc pinned \(.gcc_version_requested)) |",
+                  "| source patches | \((.source_patches // {}) | to_entries
+                       | map("\(.key): \(.value | map(.file) | join(", "))")
+                       | join("; ") | if . == "" then "none" else . end) |"
                 ' /tmp/man.json
               fi
               # Counts, not a verdict: whether a recorded feature is ABOVE the

@@ -7,7 +7,7 @@
 #                        TARGET_PLATFORM BLAS_PROVIDER MPI_FAMILY RPATH_MODE
 #                        ISA_BASELINE USE_WRAPPERS TOPDIR
 #                        PKG_NAME PKG_VERSION PKG_URL PKG_DIR
-#                        PKG_SOURCE PKG_GIT_URL PKG_GIT_REF
+#                        PKG_SOURCE PKG_GIT_URL PKG_GIT_REF PKG_PATCHES
 
 set -euo pipefail
 
@@ -206,6 +206,12 @@ fetch_src () {
     *) echo "unknown PKG_SOURCE: ${PKG_SOURCE} (want tarball or git)" >&2; exit 1 ;;
   esac
 }
+
+# apply_patches SRC -- pkgs/<pkg>/patches/, after fetch_src and before any
+# bootstrap.  Its own file, because the fast gate runs it standalone as a
+# linter and this one cannot be sourced without a $STACK.
+# shellcheck source=lib/patches.sh
+. "${TOPDIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/lib/patches.sh"
 
 clean_build_tmp () { rm -rf "${BUILD_TMP}"; }
 
