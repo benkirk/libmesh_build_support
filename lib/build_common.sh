@@ -146,7 +146,7 @@ download_src () {
   f="${SRC_CACHE}/$(basename "${url}")"
   if [ ! -s "${f}" ]; then
     log "fetching $(basename "${url}")"
-    curl -fsSL --retry 3 -o "${f}.part" "${url}"
+    download "${url}" "${f}.part"
     mv "${f}.part" "${f}"
   fi
   if [ -n "${sha}" ]; then
@@ -228,6 +228,7 @@ fetch_src () {
 # linter and this one cannot be sourced without a $STACK.
 # shellcheck source=lib/patches.sh
 . "${TOPDIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/lib/patches.sh"
+. "${TOPDIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/lib/download.sh"
 
 clean_build_tmp () { rm -rf "${BUILD_TMP}"; }
 

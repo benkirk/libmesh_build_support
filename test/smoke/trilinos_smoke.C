@@ -17,6 +17,7 @@
 #include <mpi.h>
 
 #include <cstdio>
+#include <vector>
 #include <cstdlib>
 #include <string>
 
@@ -52,21 +53,24 @@ int main(int argc, char ** argv)
   MPI_Comm_size(MPI_COMM_WORLD, &size);
 
   // Every rank reports, so a run that silently serialized fails the harness.
+  // Rank 0 prints for all of them: the launcher merges the ranks' output and can
+  // splice two lines together, whatever each rank flushes --
   //
-  // fflush immediately, and barrier before anything else prints.  Both are
-  // load-bearing and smoke.c does the same: stdout to a pipe is BLOCK-buffered,
-  // so without the flush a partial buffer is written at an arbitrary point and
-  // two ranks interleave mid-line --
+  //     trilinos: teuchos oktrilinos: rank 1/4
   //
-  //     trilinos: kokkos not compiled in (...)trilinos: rank 1/4
-  //
-  // which is not a line any 'grep -x' will match.  A flushed line shorter than
-  // PIPE_BUF is written atomically, and the barrier keeps the per-rank lines
-  // ahead of the rank-0 detail below.  Measured: this raced green on two
-  // platforms and failed on the third.
-  std::printf("trilinos: rank %d/%d\n", rank, size);
-  std::fflush(stdout);
-  MPI_Barrier(MPI_COMM_WORLD);
+  // Each rank sends the rank and size IT believes, so N processes that never
+  // joined up still print 'rank 0/1' N times, and fail.
+  {
+    int mine[2] = {rank, size};
+    std::vector<int> all(2 * size);
+    MPI_Gather(mine, 2, MPI_INT, all.data(), 2, MPI_INT, 0, MPI_COMM_WORLD);
+    if (rank == 0)
+      {
+        for (int r = 0; r < size; ++r)
+          std::printf("trilinos: rank %d/%d\n", all[2*r], all[2*r+1]);
+        std::fflush(stdout);
+      }
+  }
 
 #ifdef SMOKE_HAVE_KOKKOS
   Kokkos::initialize(argc, argv);

@@ -10,6 +10,7 @@ set -euo pipefail
 : "${MPI_FAMILY:?}" "${MPI_VERSION:?}" "${MPI_PROVIDER:?}"
 : "${HDF5_VERSION:?}" "${HDF5_PARALLEL:?}"
 TOPDIR="${TOPDIR:-$PWD}"
+. "${TOPDIR}/lib/download.sh"
 
 case "${TARGET_PLATFORM}" in
   linux-64)      arch=x86_64  ; ctag=linux-64      ;;
@@ -47,7 +48,7 @@ if [ ! -x "${CONDA_HOME}/bin/conda" ]; then
   tmp="$(mktemp -d)"
   trap 'rm -rf "${tmp}"' EXIT
   url="https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-${arch}.sh"
-  curl -fsSL -o "${tmp}/miniforge.sh" "${url}"
+  download "${url}" "${tmp}/miniforge.sh"
   bash "${tmp}/miniforge.sh" -b -f -p "${CONDA_HOME}"
   echo "${arch}" > "${CONDA_HOME}/.arch"
 fi
