@@ -44,6 +44,7 @@
 # its origin and the versions it applies to.  0001 is libMesh 57fe09ff3, the
 # BoundaryInfo::sync() fix for refined meshes that no release carries yet; its
 # header says why the rest of that upstream PR is not taken.
+# 0002 is ours, for master only: --enable-blocked-storage does not compile there.
 . "${TOPDIR}/lib/build_common.sh"
 
 activate_toolchain
