@@ -38,8 +38,22 @@ int main(int argc, char **argv)
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &size);
 
-    printf("smoke: rank %d/%d\n", rank, size);
-    fflush(stdout);
+    /* Gathered, and printed by rank 0: the launcher can splice together lines
+     * that different ranks write at the same moment.  Each rank still sends the
+     * rank and size it believes, so unconnected processes print 'rank 0/1'. */
+    {
+        int r, mine[2], *all = malloc(2 * (size_t)size * sizeof *all);
+        if (!all) MPI_Abort(MPI_COMM_WORLD, 1);
+        mine[0] = rank;
+        mine[1] = size;
+        MPI_Gather(mine, 2, MPI_INT, all, 2, MPI_INT, 0, MPI_COMM_WORLD);
+        if (rank == 0) {
+            for (r = 0; r < size; r++)
+                printf("smoke: rank %d/%d\n", all[2 * r], all[2 * r + 1]);
+            fflush(stdout);
+        }
+        free(all);
+    }
 
     /* Prove the ranks can actually talk to each other, not merely that they
      * each initialised a communicator.  Sum of 0..size-1 is checked in closed

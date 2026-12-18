@@ -40,7 +40,7 @@ The last two are not incidental:
 ## Output contract
 
 ```
-smoke: rank <r>/<n>        one line per rank
+smoke: rank <r>/<n>        one line per rank, gathered and printed by rank 0
 smoke: ranks=<n>           rank 0 only, last
 ```
 
