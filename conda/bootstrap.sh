@@ -47,7 +47,7 @@ if [ ! -x "${CONDA_HOME}/bin/conda" ]; then
   tmp="$(mktemp -d)"
   trap 'rm -rf "${tmp}"' EXIT
   url="https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-${arch}.sh"
-  curl -fsSL -o "${tmp}/miniforge.sh" "${url}"
+  curl -fsSL --retry 5 --retry-connrefused -o "${tmp}/miniforge.sh" "${url}"
   bash "${tmp}/miniforge.sh" -b -f -p "${CONDA_HOME}"
   echo "${arch}" > "${CONDA_HOME}/.arch"
 fi

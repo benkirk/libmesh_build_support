@@ -146,7 +146,8 @@ download_src () {
   f="${SRC_CACHE}/$(basename "${url}")"
   if [ ! -s "${f}" ]; then
     log "fetching $(basename "${url}")"
-    curl -fsSL --retry 3 -o "${f}.part" "${url}"
+    # --retry alone does not count a refused connection as worth retrying.
+    curl -fsSL --retry 5 --retry-connrefused -o "${f}.part" "${url}"
     mv "${f}.part" "${f}"
   fi
   if [ -n "${sha}" ]; then
