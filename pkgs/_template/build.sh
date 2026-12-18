@@ -7,6 +7,7 @@ list_build_env          # dumps CC/CXX/FC and the env into $WORK/logs/<pkg>.log
 require curl tar make
 
 download_src "${PKG_URL}"
+apply_patches "${BUILD_TMP}/${PKG_NAME}-${PKG_VERSION}"   # patches/, if any
 cd "${BUILD_TMP}/${PKG_NAME}-${PKG_VERSION}"
 
 # Install into the single merged prefix.  Always build shared.

@@ -436,8 +436,27 @@ ISAPY
   # The manifest: what this artifact actually is.
   mkdir -p "${ROOT}/etc"
   "${PY}" - "${ROOT}" "${GLIBC_MEASURED}" "${GLIBC_FLOOR}" <<'PY'
-import glob, json, os, subprocess, sys
+import glob, hashlib, json, os, subprocess, sys
 root, measured, floor = sys.argv[1], sys.argv[2], sys.argv[3]
+# What lib/patches.sh applied to each source package, from the copies it left
+# in etc/patches/<pkg>/: a patched libMesh 1.7.9 must be tellable from a stock
+# one without unpacking the tarball.  Origin is read from the header only --
+# the lines before the format-patch block -- as lib/patches.sh reads it.
+def patch_origin(path):
+    for line in open(path, errors="replace"):
+        if line.startswith(("From ", "diff --git ")):
+            break
+        if line.startswith("Origin: "):
+            return line[len("Origin: "):].strip()
+    return None
+source_patches = {}
+for d in sorted(glob.glob(os.path.join(root, "etc", "patches", "*"))):
+    files = sorted(glob.glob(os.path.join(d, "*.patch")))
+    if files:
+        source_patches[os.path.basename(d)] = [
+            {"file": os.path.basename(f), "origin": patch_origin(f),
+             "sha256": hashlib.sha256(open(f, "rb").read()).hexdigest()}
+            for f in files]
 pkgs = {}
 for j in sorted(glob.glob(os.path.join(root, "conda-meta", "*.json"))):
     try:
@@ -470,6 +489,8 @@ man = {
             ("trilinos", os.environ.get("TRILINOS_VERSION")),
         ) if v
     },
+    # {} when nothing was patched, rather than absent: "no patches" is a fact.
+    "source_patches": source_patches,
     "trilinos_kokkos": os.environ.get("TRILINOS_KOKKOS"),
     "trilinos_openmp": os.environ.get("TRILINOS_OPENMP"),
     "blas_provider": os.environ.get("BLAS_PROVIDER"),
@@ -494,6 +515,8 @@ out = os.path.join(root, "etc", "stack-manifest.json")
 with open(out, "w") as fh:
     json.dump(man, fh, indent=2, sort_keys=True)
 print(f"  ok    manifest -> etc/stack-manifest.json ({len(pkgs)} packages)")
+for k, v in source_patches.items():
+    print(f"  ok    {k}: patched, {', '.join(x['file'] for x in v)}")
 PY
 fi
 

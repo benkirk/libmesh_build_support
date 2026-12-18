@@ -70,6 +70,16 @@ OPTIONAL_HOST = {
     "libcuda.so.1", "libcudart.so.12", "libcudart.so.11.0",
     "libnvidia-ml.so.1", "libnvToolsExt.so.1", "libcudnn.so.8",
 }
+# The CUDA RUNTIME by prefix, not by major version: conda-forge moves UCX's
+# CUDA plugins to each new CUDA major, and a linux-64 build re-solves on every
+# run.  Measured 2026-12-05: lib/ucx/libucm_cuda.so and libucx_perftest_cuda.so
+# now want libcudart.so.13, which the exact set above failed as unresolved.
+# validate.sh's runtime check already matches libcudart.so.* the same way.
+OPTIONAL_HOST_PREFIXES = ("libcudart.so.",)
+
+
+def optional_host(name):
+    return name in OPTIONAL_HOST or name.startswith(OPTIONAL_HOST_PREFIXES)
 
 
 class NotELF(Exception):
@@ -319,7 +329,7 @@ def scan(root):
             if hit is None:
                 if name in CORE_ALLOWLIST:
                     external.append({"file": rel, "lib": name})
-                elif name in OPTIONAL_HOST:
+                elif optional_host(name):
                     optional.append({"file": rel, "lib": name})
                 else:
                     unresolved.append({"file": rel, "lib": name})

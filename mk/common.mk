@@ -144,6 +144,7 @@ PKG_STAGE_$(PKG_NAME)   := $(or $(PKG_STAGE),build)
 PKG_SOURCE_$(PKG_NAME)  := $(or $(PKG_SOURCE),tarball)
 PKG_GIT_URL_$(PKG_NAME) := $(PKG_GIT_URL)
 PKG_GIT_REF_$(PKG_NAME) := $(PKG_GIT_REF)
+PKG_PATCHES_$(PKG_NAME) := $(or $(PKG_PATCHES),yes)
 PKG_NAME    :=
 PKG_VERSION :=
 PKG_DEPS    :=
@@ -152,6 +153,7 @@ PKG_STAGE   :=
 PKG_SOURCE  :=
 PKG_GIT_URL :=
 PKG_GIT_REF :=
+PKG_PATCHES :=
 endef
 
 #-------------------------------------------------------------------------------

@@ -18,6 +18,7 @@ SMOKE_RANKS="${SMOKE_RANKS:-4}"
 SMOKE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/smoke" && pwd)"
 SMOKE_BIN="${STACK}/libexec/smoke"
 EX4_BIN="${STACK}/libexec/introduction_ex4"
+SYNC_AMR_BIN="${STACK}/libexec/sync_amr"
 TRILINOS_SMOKE_BIN="${STACK}/libexec/trilinos_smoke"
 # Threads per rank for the Kokkos OpenMP backend.  See run_trilinos below.
 SMOKE_OMP_THREADS="${SMOKE_OMP_THREADS:-2}"
@@ -137,6 +138,27 @@ run_ex4 () {
     echo "    ${want}: $(wc -c < "${dir}/${want}") bytes"
   done
   rm -rf "${dir}"
+}
+
+#------------------------------------------------------------------------------
+# BoundaryInfo::sync() on a locally refined mesh: the reproducer for
+# pkgs/libmesh/patches/0001, shipped so it also runs from the relocated tree.
+#
+# Unpatched 1.7.9 and 1.8.4 abort here (heap corruption, serial and parallel).
+# The binary checks the boundary mesh against counts taken from the interior
+# and prints 'sync OK' only if they agree, so exit 0 alone is not trusted: the
+# line must be there.  Once, because libMesh silences cout on ranks other than
+# 0 -- more than one would mean the ranks did not share a communicator.
+run_sync_amr () {
+  local label="$1"; shift
+  local out n
+  [ -x "${SYNC_AMR_BIN}" ] || { echo "--- sync_amr skipped: libMesh not in this stack"; return 0; }
+  echo "--- sync_amr ${label}"
+  out=$( "$@" "${SYNC_AMR_BIN}" gen 2>&1 ) \
+    || { echo "${out}" | tail -20; fail "sync_amr ${label} exited non-zero -- BoundaryInfo::sync() on a refined mesh (pkgs/libmesh/patches/0001)"; }
+  grep '^boundary mesh:' <<<"${out}" | sed 's/^/    /'
+  n=$(grep -c '^sync OK$' <<<"${out}" || true)
+  [ "${n}" -eq 1 ] || { echo "${out}" | tail -20; fail "sync_amr ${label}: expected one 'sync OK' line, saw ${n}"; }
 }
 
 #------------------------------------------------------------------------------
@@ -270,6 +292,8 @@ case "${MODE}" in
     run_parallel
     run_ex4 serial
     run_ex4 "on ${SMOKE_RANKS} ranks" "${MPIEXEC}" -n "${SMOKE_RANKS}"
+    run_sync_amr serial
+    run_sync_amr "on ${SMOKE_RANKS} ranks" "${MPIEXEC}" -n "${SMOKE_RANKS}"
     run_trilinos serial 1
     run_trilinos "on ${SMOKE_RANKS} ranks" "${SMOKE_RANKS}" "${MPIEXEC}" -n "${SMOKE_RANKS}"
     run_site_bins serial
@@ -285,6 +309,8 @@ case "${MODE}" in
     run_parallel
     run_ex4 serial
     run_ex4 "on ${SMOKE_RANKS} ranks" "${MPIEXEC}" -n "${SMOKE_RANKS}"
+    run_sync_amr serial
+    run_sync_amr "on ${SMOKE_RANKS} ranks" "${MPIEXEC}" -n "${SMOKE_RANKS}"
     run_trilinos serial 1
     run_trilinos "on ${SMOKE_RANKS} ranks" "${SMOKE_RANKS}" "${MPIEXEC}" -n "${SMOKE_RANKS}"
     run_site_bins serial

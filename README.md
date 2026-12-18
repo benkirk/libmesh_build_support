@@ -46,7 +46,8 @@ rest, and it exits 3 on an unsuitable host, 4 on a checksum mismatch.
 
 `activate.sh` finds its own root and never sets `LD_LIBRARY_PATH` — every
 object carries its RPATH. `stack/etc/stack-manifest.json` records what is
-inside and what it was measured at. Three things to know:
+inside and what it was measured at, including any upstream patches applied
+(`source_patches`; the patches themselves are in `stack/etc/patches/`). Three things to know:
 
 - **No compiler ships.** `mpicc` is there, and `mpicc -show` tells you the flags;
   build with your own compiler (`MPICH_CC=…`), or build inside the template

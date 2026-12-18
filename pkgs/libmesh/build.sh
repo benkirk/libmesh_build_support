@@ -39,6 +39,11 @@
 #
 # What is deliberately absent: --enable-trilinos.  v0 built Trilinos alongside
 # libMesh, never into it.
+#
+# What is added to upstream: patches/, one file per upstream commit, each naming
+# its origin and the versions it applies to.  0001 is libMesh 57fe09ff3, the
+# BoundaryInfo::sync() fix for refined meshes that no release carries yet; its
+# header says why the rest of that upstream PR is not taken.
 . "${TOPDIR}/lib/build_common.sh"
 
 activate_toolchain
@@ -56,10 +61,27 @@ fetch_src
 src="${BUILD_TMP}/${PKG_NAME}-${PKG_VERSION}"
 [ -d "${src}" ] || { echo "unexpected source layout under ${BUILD_TMP}" >&2; ls "${BUILD_TMP}" >&2; exit 1; }
 
+# Before the bootstrap, so a patch to configure.ac or a Makefile.am is in what
+# it generates.  Stops the build on a patch that does not apply exactly, or that
+# this source already contains (lib/patches.sh).
+apply_patches "${src}"
+
 # A checkout has no configure script -- 'make dist' is what generates one, and
 # that is exactly what we skipped.  Tailed into the log because autoreconf over
 # libMesh's contrib tree is long and only its ending is usually interesting.
-if [ "${PKG_SOURCE}" = git ]; then
+#
+# A tarball is already bootstrapped, from the UNPATCHED inputs: a patch that
+# touched the build system (PATCHED_BUILD_INPUTS) makes its configure stale, so
+# it is regenerated here too.  No shipped patch does that today; the detection
+# is tested in test/patch-check.sh, this branch of it is not.
+if [ "${PKG_SOURCE}" = tarball ] && [ "${PATCHED_BUILD_INPUTS}" = yes ]; then
+  require autoconf automake libtool
+  [ -x "${src}/bootstrap" ] || {
+    echo "a patch changed libMesh's build inputs, and this tarball has no ./bootstrap" >&2
+    echo "  to regenerate configure with.  Build from git (LIBMESH_SOURCE=git) instead." >&2
+    exit 1; }
+fi
+if [ "${PKG_SOURCE}" = git ] || [ "${PATCHED_BUILD_INPUTS}" = yes ]; then
   log "bootstrapping (autoreconf); this takes a few minutes"
   ( cd "${src}" && ./bootstrap ) 2>&1 | tail -40
   [ -x "${src}/configure" ] \

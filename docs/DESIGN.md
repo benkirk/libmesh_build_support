@@ -212,13 +212,21 @@ Do not re-discover these. Each was paid for once.
   both the missing `rpc/` path and, once linked, the `netconfig.h` behind it —
   neither of which any check on a generated file could see.
 - **Changing a package's source mode does not invalidate its stamp.**
-  `mk/pkg.mk`'s rule depends on dependency stamps and `build.sh` — not on the
-  version, the URL, the source mode or the git ref. So
+  `mk/pkg.mk`'s rule depends on dependency stamps, `build.sh` and the
+  package's `patches/*.patch` — not on the version, the URL, the source mode or
+  the git ref. So
   `make LIBMESH_SOURCE=git build` over a tree already built from the tarball is
   a silent no-op, and every downstream check then passes on the *old* build.
   Delete the stamp when changing what is built rather than how. The same has
   always been true of a version bump; it only became a trap worth naming when
   there were two ways to build the same version.
+- **`git apply` run inside an unrelated repository changes nothing and
+  succeeds.** From a subdirectory of a repository, it resolves paths against
+  that repository's top and silently skips everything outside the cwd. The
+  default `BUILD_ROOT` is inside this checkout, so a tarball tree is exactly
+  that case. `lib/patches.sh` sets `GIT_CEILING_DIRECTORIES` to the source
+  tree's parent. `test/patch-check.sh` runs inside a throwaway repository, and
+  without the ceiling it fails: "applied", file unchanged (measured).
 - **A checked-in lock silently shadows `conda/bootstrap.sh`'s spec list.** That
   is what a lock is for, and it cost two build cycles: editing the specs changes
   nothing (`bootstrap.sh` now prints a note saying so), and the package you added
