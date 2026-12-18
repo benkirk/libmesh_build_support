@@ -1,5 +1,10 @@
 # Plan: a third profile, `master`: libMesh master, PETSc 3.26.2, Trilinos 16-2-2
 
+**Status: implemented.** The profile is `profiles/master.mk`; the source refs are in
+`lib/build_common.sh` and `relocate/validate.sh`; CI is in `ci.yml`, `stack.yml` and
+`extended.yml`. One thing the plan did not expect: libMesh `master` needed a patch. See
+**Evidence** at the end. **What follows is the plan as written before the work.**
+
 ## Context
 
 CI builds two bundles today: `default` (PETSc 3.20.5 / libMesh 1.7.9 / Trilinos
@@ -123,3 +128,56 @@ It does not cover merging that new PR.
   need changes for 1.9.
 - Not changed: every profile's tarball has the same filename, so two profiles built into
   one `dist/` overwrite each other. Worth its own PR.
+
+## Evidence
+
+`linux-aarch64`, native Docker, fresh build root, at 6c8e1b7: `PROFILE=master make all`
+exit 0 through `distcheck` and `installer-check`.
+
+**PETSc 3.26.2 and Trilinos 16-2-2 built with their recipes unchanged.** libMesh did not.
+`PetscMatrix::init()` does not compile with `--enable-blocked-storage`, which this recipe
+has passed since v0:
+
+```
+petsc_matrix.C:228:7: error: 'blocksize' was not declared in this scope
+```
+
+The function was split in two upstream and the blocked branch was left without its
+variable. With asserts live there are two more errors, `n_nz` and `n_oz`, in the other
+half. `devel` at 7c585c5fb5 has the same code. Dropping the flag would have removed a
+feature the other two bundles have, so the fix is a local patch,
+`pkgs/libmesh/patches/0002-PetscMatrix-init-with-blocked-storage.patch`, for 1.9.0-pre
+only. Checked three ways:
+
+- the library compiles, and so does that file with asserts live (3 errors without it);
+- a block-size-2 matrix made through the repaired `init()` is `seqbaij` in serial and
+  `mpibaij` on 4 ranks, with the right block size and norm. A one-off, not in the suite;
+- when upstream fixes it, the patch step will stop the build and say so. The weekly tip
+  job should be the first to see that.
+
+| | `bleeding` | `master` |
+|---|---|---|
+| tarball | 139.2 MB | 149.3 MB |
+| ELF objects validated | 349 | 353, 0 failures, all within `armv8.1-a` |
+| new libraries | | `libkokkosalgorithms`, `libkokkoskernels`, hypre 3.2.0 for 2.32.0 |
+
+The local tarball also holds `site-demo`, from this checkout's untracked `site/`; CI's
+does not. `introduction_ex4`, `trilinos_smoke` and `sync_amr` (256/256 elements, 3/3
+levels, 12 runs) pass in place, relocated, and from the installer. Patch 0001 was skipped
+as not for 1.9.0-pre, so `sync_amr` passing here tests upstream's own version of it.
+
+The manifest names what was built:
+
+```
+"source_refs": {"libmesh": {"commit": "786737b63dafe6d2e0512dcd9d558eeffc593847", ...}}
+```
+
+**Not verified here:** x86-64 (CI only); FIN-S against this bundle.
+
+**Found, not changed:**
+
+- `git_sha` is null in the manifest of every CI-built tarball checked (four, run
+  47603104775), though not in local ones. git refuses a checkout owned by another user,
+  which is what the container sees in CI, and `validate.sh` swallows the error. Passing
+  `-c safe.directory=` on that one call fixes a reproduction of it.
+- Every profile's tarball has the same filename.

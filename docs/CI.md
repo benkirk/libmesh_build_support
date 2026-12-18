@@ -10,7 +10,7 @@ in [`plans/implemented/RELOCATABLE-STACK-PLAN.md`](plans/implemented/RELOCATABLE
 | workflow | trigger | what it answers |
 |---|---|---|
 | `checks.yml` | pushes to `main`, every PR, on demand | the fast gate: does it parse, lint, order itself, do the ISA regexes still match, does every base image build, do the docs' links resolve — about two minutes |
-| `ci.yml` | PRs and `main` (not `**.md`, `docs/**`) | two version profiles × `linux-64` and `linux-aarch64`. `default` verifies on all five base images; `bleeding` on two and `experimental: true` until it has been green a while. On `main` it also publishes the builder and devel images |
+| `ci.yml` | PRs and `main` (not `**.md`, `docs/**`) | three version profiles × `linux-64` and `linux-aarch64`. `default` verifies on all five base images; `bleeding` and `master` on two and `experimental: true` — `bleeding` until it has been green a while, `master` for good. On `main` it also publishes the builder and devel images |
 | `stack.yml` | called, never triggered | the reusable build-and-verify implementation, parameterized |
 | `extended.yml` | Mondays 06:17 UTC, and on demand | the knobs nobody runs daily: fresh conda solve, MKL, parallel HDF5, libMesh from git, a Debian-family builder, the `customer_demo` branch |
 | `customer-demo.yml` | push to `main`, nightly | rebases the `customer_demo` branch onto `main`, verifies it, force-pushes with lease — the one workflow with `contents: write` |
@@ -50,7 +50,7 @@ Four decisions behind that shape:
   from the same conda env as `default`: `cmake<4` is above Trilinos 16's floor
   and `python<3.13` is fine for PETSc 3.23, and both are pruned build tools
   anyway. So `PROFILE` is part of `SHA_BUILD` and deliberately not part of
-  `SHA_CONDA` — one builder image serves both profiles, and only the `devel`
+  `SHA_CONDA` — one builder image serves every profile, and only the `devel`
   image is per-profile.
 - **`ci.yml` builds from the checked-in lock where one exists; `extended.yml`'s
   `fresh-solve` solves from the spec.** A lock can never report that `conda/env/*.yml` has
@@ -118,6 +118,7 @@ Each build job writes a block headed `<platform> · <blas> · <mpi>`:
 | built on `<base>`, env from … | the lock actually used, or "a fresh conda-forge solve" — the outcome, not the request. An earlier version printed the input and claimed "from the checked-in lock" on a run that had solved from scratch (A37) |
 | tarball, size, packages | as shipped; `packages` from `etc/stack-manifest.json` |
 | source patches | `source_patches` from the same manifest: which `pkgs/*/patches/` were applied, or none |
+| built from git | `source_refs`: the commit and ref of each package cloned rather than unpacked, or nothing |
 | glibc floor | requested vs **measured** over the final tree — the floor is checked, not asserted (A4) |
 | ISA baseline | what the wrappers capped to and the scan gated on |
 | libstdc++ | the runtime actually shipped, next to the gcc pin (A13) |
@@ -138,7 +139,8 @@ red was invisible (PR #14).
 | `fresh-solve` | both platforms, `ignore_lock`, `refresh_lock` | the spec still resolves; the produced lock is in the diagnostics artifact |
 | `mkl` | `linux-64`, `BLAS_PROVIDER=mkl` | x86 only by construction; watch the tarball size |
 | `hdf5-parallel` | `linux-64`, `HDF5_PARALLEL=yes` | the `mpi_*` variant pulls MPI into everything touching HDF5 (A3) |
-| `libmesh-git` | both platforms, `LIBMESH_SOURCE=git` | the git-source path, and the only job needing git in the image *and* autotools in the env |
+| `libmesh-git` | both platforms, `LIBMESH_SOURCE=git` | the git-source path, at the same version as the tarball, so the two check each other |
+| `libmesh-master-tip` | both platforms, `profile: master`, `libmesh_git_ref: master` | the live branch, where `ci.yml` builds the commit `profiles/master.mk` pins: what bumping that pin would run into |
 | `builder-distro` | `linux-64` on `ubuntu:24.04` | the builder's own distro should be irrelevant; PR #20 found it lending us `ar` |
 | `customer-demo-stack` | `linux-64`, `source_ref: customer_demo`, `site_dirs: customer` | a customer's own two packages layered on through `SITE_DIRS`, from the branch that carries them — the `EXTENDING.md` extension point built for real |
 | `dirty-host` | `linux-64` on `almalinux:8`, `host_repos: epel-release powertools`, `host_extras:` `boost-devel eigen3-devel libtirpc-devel libXt-devel glpk-devel cppunit-devel` | a deliberately dirtied builder — one distro dev package for every probe libMesh's m4 makes — expected to build identically to a clean host (`DESIGN.md`, host dev packages) |

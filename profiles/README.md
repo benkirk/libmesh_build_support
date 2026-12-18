@@ -13,18 +13,19 @@ make PROFILE=stable all
 | `default` | 3.20.5 / 1.7.9 / 14-4-0 | what we build and test by default |
 | `stable` | 3.19.6 / 1.7.1 / 13-4-1 | conservative; the fallback when `default` breaks. Never built |
 | `bleeding` | 3.23.7 / 1.8.4 / 16-1-0 | the newer pairing. Built by `ci.yml` on both platforms since #30 |
+| `master` | 3.26.2 / 1.9.0-pre / 16-2-2 | libMesh's `master` branch at a commit pinned in `master.mk`, built from git: the next release before it is one. Built by `ci.yml`; the live branch weekly by `extended.yml` |
 
 Each profile also sets two Trilinos knobs, both assigned here rather than in
 `mk/common.mk` because that file is included *before* this one, so a `?=` there
 would win over these:
 
 - `TRILINOS_KOKKOS` — `off` passes `-DTrilinos_ENABLE_Kokkos=OFF`, `auto` passes
-  nothing and lets Trilinos decide. `bleeding` is the one on `auto`.
+  nothing and lets Trilinos decide. `bleeding` and `master` are on `auto`.
 - `TRILINOS_OPENMP` — `on` passes `-DTrilinos_ENABLE_OpenMP=ON`, which is what
   actually enables Kokkos' OpenMP backend; `-DKokkos_ENABLE_OPENMP=ON` does not,
   because Trilinos re-sets it with `FORCE`. The flag is project-wide, so Teuchos
   and Epetra are compiled differently too — which is why it is a separate knob
-  and not a third `TRILINOS_KOKKOS` value. `bleeding` is the one on `on`.
+  and not a third `TRILINOS_KOKKOS` value. `bleeding` and `master` are on `on`.
 
 Each `.mk` uses `?=`, so anything set in `config.mk` or on the command line wins.
 

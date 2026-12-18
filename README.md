@@ -47,7 +47,8 @@ rest, and it exits 3 on an unsuitable host, 4 on a checksum mismatch.
 `activate.sh` finds its own root and never sets `LD_LIBRARY_PATH` — every
 object carries its RPATH. `stack/etc/stack-manifest.json` records what is
 inside and what it was measured at, including any upstream patches applied
-(`source_patches`; the patches themselves are in `stack/etc/patches/`). Three things to know:
+(`source_patches`; the patches themselves are in `stack/etc/patches/`), and the commit of
+anything built from git (`source_refs`). Three things to know:
 
 - **No compiler ships.** `mpicc` is there, and `mpicc -show` tells you the flags;
   build with your own compiler (`MPICH_CC=…`), or build inside the template
@@ -111,9 +112,9 @@ Set in `config.mk` (copy `config.mk.example`) or on the command line.
 | `MPI_FAMILY` | `mpich` | `openmpi` is not supported yet — prerequisites in `docs/CI.md` |
 | `GLIBC_FLOOR` | `2.28` | the conda sysroot pin; the tarball name carries it |
 | `ISA_BASELINE_X86` / `_AARCH64` | `x86-64-v2` / `armv8.1-a` | a cap the compiler wrappers enforce and the ISA scan gates |
-| `PROFILE` | `default` | version set, `profiles/`. `bleeding` is PETSc 3.23.7 / libMesh 1.8.4 / Trilinos 16-1-0 and is built by CI too |
+| `PROFILE` | `default` | version set, `profiles/`. `bleeding` is PETSc 3.23.7 / libMesh 1.8.4 / Trilinos 16-1-0; `master` is libMesh `master` at a pinned commit / PETSc 3.26.2 / Trilinos 16-2-2. CI builds both too |
 | `SHIP_PYTHON` | `no` | keep the python stack in the artifact |
-| `LIBMESH_SOURCE` | `tarball` | `git` clones and bootstraps `LIBMESH_GIT_REF` |
+| `LIBMESH_SOURCE` | `tarball`, or `git` under `PROFILE=master` | `git` clones and bootstraps `LIBMESH_GIT_REF` |
 
 Everything else: `make print-config`.
 
