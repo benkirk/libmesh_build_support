@@ -263,12 +263,23 @@ fi
 if [ "${MODE}" = runtime ]; then
   # Loader-only.  Ask ld.so to resolve each object with a scrubbed environment,
   # exactly as an unlucky customer's shell would not.
+  #
+  # Through ld.so itself, never by running the object.  A shared library has no
+  # PT_INTERP, so executing one ignores LD_TRACE_LOADED_OBJECTS and jumps into
+  # its first bytes: it crashes, prints nothing, and used to count as resolved.
+  # Each crash also starts the host's core-dump handler, enough of them at once
+  # to starve a CI runner.
   echo "--- loader resolution (env -i)"
+  ldso=''
+  for l in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
+    [ -x "${l}" ] && { ldso="${l}"; break; }
+  done
+  [ -n "${ldso}" ] || { echo "  FAIL  no ld.so on this host" >&2; exit 1; }
   missing=0 checked=0
   while IFS= read -r f; do
     [ "$(LC_ALL=C head -c4 "$f" 2>/dev/null | od -An -tx1 | tr -d ' ')" = "7f454c46" ] || continue
     checked=$((checked + 1))
-    out=$(env -i LD_TRACE_LOADED_OBJECTS=1 "${f}" 2>/dev/null || true)
+    out=$(env -i LD_TRACE_LOADED_OBJECTS=1 "${ldso}" "${f}" 2>/dev/null || true)
     while read -r line; do
       case "${line}" in
         *"not found"*)
