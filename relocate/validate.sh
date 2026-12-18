@@ -468,6 +468,11 @@ for d in sorted(glob.glob(os.path.join(root, "etc", "patches", "*"))):
             {"file": os.path.basename(f), "origin": patch_origin(f),
              "sha256": hashlib.sha256(open(f, "rb").read()).hexdigest()}
             for f in files]
+# The commit each git-sourced package was built from (fetch_git's receipt).
+source_refs = {}
+for f in sorted(glob.glob(os.path.join(root, "etc", "source-refs", "*"))):
+    source_refs[os.path.basename(f)] = dict(
+        line.rstrip("\n").split(" ", 1) for line in open(f) if " " in line)
 pkgs = {}
 for j in sorted(glob.glob(os.path.join(root, "conda-meta", "*.json"))):
     try:
@@ -502,6 +507,8 @@ man = {
     },
     # {} when nothing was patched, rather than absent: "no patches" is a fact.
     "source_patches": source_patches,
+    # {} for a tarball build: there the version in source_packages is the identity.
+    "source_refs": source_refs,
     "trilinos_kokkos": os.environ.get("TRILINOS_KOKKOS"),
     "trilinos_openmp": os.environ.get("TRILINOS_OPENMP"),
     "blas_provider": os.environ.get("BLAS_PROVIDER"),

@@ -44,6 +44,7 @@
 # its origin and the versions it applies to.  0001 is libMesh 57fe09ff3, the
 # BoundaryInfo::sync() fix for refined meshes that no release carries yet; its
 # header says why the rest of that upstream PR is not taken.
+# 0002 is ours, for master only: --enable-blocked-storage does not compile there.
 . "${TOPDIR}/lib/build_common.sh"
 
 activate_toolchain
@@ -86,6 +87,16 @@ if [ "${PKG_SOURCE}" = git ] || [ "${PATCHED_BUILD_INPUTS}" = yes ]; then
   ( cd "${src}" && ./bootstrap ) 2>&1 | tail -40
   [ -x "${src}/configure" ] \
     || { echo "./bootstrap produced no configure script" >&2; exit 1; }
+  # Given autotools older than it wants, ./bootstrap does not fail: it builds its
+  # own from contrib/autotools and carries on, and the 'tail' above hides it.
+  # The toolchain is the env's business, so a stale pin stops here instead.
+  if [ -e "${src}/contrib/autotools/bin" ]; then
+    echo "./bootstrap found the env's autotools too old and built its own:" >&2
+    automake --version | head -1 >&2; autoconf --version | head -1 >&2
+    grep -E '^ +auto(make|conf)_(major|minor|subminor)=' "${src}/bootstrap" >&2
+    echo "  Update them in conda/lock/ (make conda IGNORE_LOCK=1 && make conda-lock)." >&2
+    exit 1
+  fi
 fi
 
 # Out-of-tree, as in v0.

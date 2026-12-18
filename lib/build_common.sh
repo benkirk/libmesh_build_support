@@ -191,17 +191,33 @@ fetch_git () {
   # relative URLs, which git resolves against origin -- and origin is currently
   # a path into SRC_CACHE, where no submodule has ever been mirrored.
   git -C "${dest}" remote set-url origin "${url}"
-  # --detach gives one code path for a tag, a branch and a raw SHA.
-  git -C "${dest}" checkout --quiet --detach "${ref}"
+  # One code path for a tag, a branch and a raw SHA: resolve it in the MIRROR,
+  # which has every branch, then check out the commit.  The clone has only the
+  # default branch as a local one, and 'checkout --detach <any other branch>'
+  # there is an error, not a checkout.
+  local commit
+  commit="$(git -C "${m}" rev-parse --verify --quiet "${ref}^{commit}")" \
+    || { echo "fetch_git: no such ref in ${url}: ${ref}" >&2; exit 1; }
+  git -C "${dest}" checkout --quiet --detach "${commit}"
   git -C "${dest}" submodule update --init --recursive
   log "checked out ${ref} at $(git -C "${dest}" rev-parse --short HEAD)"
+
+  # The receipt: a branch moves, and a version like 1.9.0-pre names thousands of
+  # commits, so what was actually built travels inside the artifact.
+  # relocate/validate.sh lists it as source_refs in etc/stack-manifest.json.
+  mkdir -p "${STACK}/etc/source-refs"
+  printf 'url %s\nref %s\ncommit %s\n' "${url}" "${ref}" \
+    "$(git -C "${dest}" rev-parse HEAD)" > "${STACK}/etc/source-refs/${PKG_NAME}"
 }
 
 # fetch_src -- dispatch on PKG_SOURCE.  Both modes leave the sources at the same
 # predictable path, so a recipe resolves 'src' the same way either way.
 fetch_src () {
   case "${PKG_SOURCE}" in
-    tarball) download_src "${PKG_URL}" "$@" ;;
+    # No commit to record -- and a rebuild over a tree built from git must not
+    # keep claiming the one it had.
+    tarball) rm -f "${STACK}/etc/source-refs/${PKG_NAME}"
+             download_src "${PKG_URL}" "$@" ;;
     git)     fetch_git "${PKG_GIT_URL}" "${PKG_GIT_REF}" ;;
     *) echo "unknown PKG_SOURCE: ${PKG_SOURCE} (want tarball or git)" >&2; exit 1 ;;
   esac

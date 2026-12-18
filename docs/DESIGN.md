@@ -305,7 +305,8 @@ autoconf 2.72 / automake 1.17 / libtool 2.5.4, and the resulting artifact is
 **the same size and the same 336 objects** as the tarball build (measured
 2026-08-15; the table above is current). That last part
 is the point — the two modes are a cross-check on each other, because the
-default ref is `v$(LIBMESH_VERSION)`.
+default ref is `v$(LIBMESH_VERSION)`. `PROFILE=master` is the exception: it has no
+tarball, pins a commit, and the manifest's `source_refs` says which.
 
 It also settles A29 — the 1.7.9 release tarball ships a `netcdf_meta.h` that
 disagrees with git, so an unpatched tarball build cannot write ExodusII — from
@@ -327,7 +328,7 @@ everything this project asks of it.
 ```
 Makefile  mk/          driver: knobs, discovery, stage targets
 config.mk.example      copy to config.mk (gitignored)
-profiles/              version sets: default, stable, bleeding
+profiles/              version sets: default, stable, bleeding, master
 conda/                 bootstrap, env specs, locks, prune.list
 wrappers/              build-time compiler wrappers: the ISA cap + its self-test
 pkgs/                  source recipes: petsc, trilinos, libmesh; _template/ to copy

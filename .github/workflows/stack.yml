@@ -55,7 +55,8 @@ on:
         description: >
           Version set to build -- profiles/<name>.mk, which pins the versions of
           the source-built packages.  'default' is PETSc 3.20.5 / libMesh 1.7.9 /
-          Trilinos 14-4-0; 'bleeding' is the newer pairing.  It changes what gets
+          Trilinos 14-4-0; 'bleeding' is the newer pairing; 'master' is libMesh's
+          master branch at a pinned commit.  It changes what gets
           compiled but not what conda resolves, so it is part of SHA_BUILD and
           deliberately not part of SHA_CONDA.
         type: string
@@ -71,13 +72,20 @@ on:
         default: 'no'
       libmesh_source:
         description: >
-          Where libMesh's sources come from -- 'tarball' (the release asset, the
-          default and what the whole matrix builds) or 'git' (clone the ref,
-          init the contrib submodules, ./bootstrap).  The git path needs git
-          from the builder image and autoconf/automake/libtool from conda, so it
-          is also the job that proves both halves of that split are provisioned.
+          Where libMesh's sources come from -- 'tarball' (the release asset) or
+          'git' (clone the ref, init the contrib submodules, ./bootstrap).
+          Empty means the profile decides: 'master' is git, the others tarball.
+          It is passed to make only when set, because an environment variable
+          beats the '?=' a profile assigns with -- a default of 'tarball' here
+          would silently override the profile.
         type: string
-        default: tarball
+        default: ''
+      libmesh_git_ref:
+        description: >
+          libMesh tag, branch or SHA for a git build, overriding the profile's
+          pin.  Empty, and passed only when set, for the same reason.
+        type: string
+        default: ''
       site_dirs:
         description: >
           Directories searched for customer package recipes, overriding
@@ -251,6 +259,7 @@ jobs:
       GCC_VERSION: ${{ inputs.gcc_version }}
       HDF5_PARALLEL: ${{ inputs.hdf5_parallel }}
       LIBMESH_SOURCE: ${{ inputs.libmesh_source }}
+      LIBMESH_GIT_REF: ${{ inputs.libmesh_git_ref }}
       BUILDKIT_PROGRESS: plain
     outputs:
       artifact: ${{ steps.names.outputs.artifact }}
@@ -324,7 +333,9 @@ jobs:
           # Only the non-default source mode is in the name, so every existing
           # artifact keeps the name it has today.
           src=""
-          if [ "${LIBMESH_SOURCE}" != tarball ]; then src="-libmesh${LIBMESH_SOURCE}"; fi
+          case "${LIBMESH_SOURCE}" in ''|tarball) ;; *) src="-libmesh${LIBMESH_SOURCE}" ;; esac
+          if [ -n "${LIBMESH_GIT_REF}" ]; then src="${src}-ref-$(slug "${LIBMESH_GIT_REF}")"; fi
+          srccfg="${LIBMESH_SOURCE:-per profile}${LIBMESH_GIT_REF:+ @ ${LIBMESH_GIT_REF}}"
           # A dirtied builder is a different configuration from a clean one on
           # the same base, and must not share a row, a sidecar or a tarball name.
           dirt=""; dirtcfg=""
@@ -338,7 +349,7 @@ jobs:
           prof=""
           if [ "${PROFILE}" != default ]; then prof="-${PROFILE}"; fi
           artifact="stack-${TARGET_PLATFORM}-${BLAS_PROVIDER}-${MPI_FAMILY}-hdf5${HDF5_PARALLEL}${prof}${src}-$(slug "${BASE_IMAGE}")${dirt}"
-          config="${TARGET_PLATFORM} · ${BLAS_PROVIDER} · ${MPI_FAMILY} · hdf5${HDF5_PARALLEL} · ${PROFILE} · libmesh:${LIBMESH_SOURCE} · on ${BASE_IMAGE}${dirtcfg}"
+          config="${TARGET_PLATFORM} · ${BLAS_PROVIDER} · ${MPI_FAMILY} · hdf5${HDF5_PARALLEL} · ${PROFILE} · libmesh:${srccfg} · on ${BASE_IMAGE}${dirtcfg}"
           {
             echo "ARTIFACT=${artifact}"
             echo "CONFIG=${config}"
@@ -359,7 +370,8 @@ jobs:
         run: >
           docker compose run --rm -T
           -e HDF5_PARALLEL='${{ inputs.hdf5_parallel }}'
-          -e LIBMESH_SOURCE='${{ inputs.libmesh_source }}'
+          ${{ inputs.libmesh_source != '' && format('-e LIBMESH_SOURCE={0}', inputs.libmesh_source) || '' }}
+          ${{ inputs.libmesh_git_ref != '' && format('-e LIBMESH_GIT_REF={0}', inputs.libmesh_git_ref) || '' }}
           -e SITE_DIRS='${{ inputs.site_dirs }}'
           build make print-config
 
@@ -457,7 +469,8 @@ jobs:
           docker compose run --rm -T
           -e HDF5_PARALLEL='${{ inputs.hdf5_parallel }}'
           -e IGNORE_LOCK='${{ inputs.ignore_lock && '1' || '0' }}'
-          -e LIBMESH_SOURCE='${{ inputs.libmesh_source }}'
+          ${{ inputs.libmesh_source != '' && format('-e LIBMESH_SOURCE={0}', inputs.libmesh_source) || '' }}
+          ${{ inputs.libmesh_git_ref != '' && format('-e LIBMESH_GIT_REF={0}', inputs.libmesh_git_ref) || '' }}
           -e SITE_DIRS='${{ inputs.site_dirs }}'
           build make build
 
@@ -533,7 +546,8 @@ jobs:
           docker compose run --rm -T
           -e HDF5_PARALLEL='${{ inputs.hdf5_parallel }}'
           -e IGNORE_LOCK='${{ inputs.ignore_lock && '1' || '0' }}'
-          -e LIBMESH_SOURCE='${{ inputs.libmesh_source }}'
+          ${{ inputs.libmesh_source != '' && format('-e LIBMESH_SOURCE={0}', inputs.libmesh_source) || '' }}
+          ${{ inputs.libmesh_git_ref != '' && format('-e LIBMESH_GIT_REF={0}', inputs.libmesh_git_ref) || '' }}
           -e SMOKE_RANKS='${{ inputs.smoke_ranks }}'
           -e SITE_DIRS='${{ inputs.site_dirs }}'
           build make all
@@ -611,7 +625,10 @@ jobs:
                   "| libstdc++ | \(.libstdcxx_version) (gcc pinned \(.gcc_version_requested)) |",
                   "| source patches | \((.source_patches // {}) | to_entries
                        | map("\(.key): \(.value | map(.file) | join(", "))")
-                       | join("; ") | if . == "" then "none" else . end) |"
+                       | join("; ") | if . == "" then "none" else . end) |",
+                  "| built from git | \((.source_refs // {}) | to_entries
+                       | map("\(.key): \(.value.commit) (\(.value.ref))")
+                       | join("; ") | if . == "" then "nothing" else . end) |"
                 ' /tmp/man.json
               fi
               # Counts, not a verdict: whether a recorded feature is ABOVE the
