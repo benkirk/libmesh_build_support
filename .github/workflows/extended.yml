@@ -29,7 +29,7 @@ on:
       only:
         description: >
           Run a single job instead of the whole matrix.  One of: fresh-solve,
-          mkl, hdf5-parallel, libmesh-git, builder-distro, customer-demo-stack,
+          mkl, hdf5-parallel, libmesh-git, libmesh-master-tip, builder-distro, customer-demo-stack,
           consumer-stack, dirty-host.  Blank runs all of them, which is what the
           schedule does.
           This exists because each job here is a full ~40-minute stack build,
@@ -142,6 +142,28 @@ jobs:
     with:
       target_platform: ${{ matrix.target_platform }}
       libmesh_source: git
+      verify_bases: 'almalinux:8 ubuntu:24.04'
+      experimental: true
+
+  #-----------------------------------------------------------------------------
+  # The live tip of libMesh's master, against the rest of the 'master' profile.
+  # ci.yml builds the commit profiles/master.mk pins; this one says what bumping
+  # that pin would run into, before anyone bumps it.  The commit it built is in
+  # the job summary.
+  libmesh-master-tip:
+    if: >-
+      github.event_name != 'workflow_dispatch'
+      || inputs.only == '' || inputs.only == 'libmesh-master-tip'
+    strategy:
+      fail-fast: false
+      matrix:
+        target_platform: [linux-64, linux-aarch64]
+    name: libmesh master tip (${{ matrix.target_platform }})
+    uses: ./.github/workflows/stack.yml
+    with:
+      target_platform: ${{ matrix.target_platform }}
+      profile: master
+      libmesh_git_ref: master
       verify_bases: 'almalinux:8 ubuntu:24.04'
       experimental: true
 
