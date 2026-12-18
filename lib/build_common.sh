@@ -191,8 +191,14 @@ fetch_git () {
   # relative URLs, which git resolves against origin -- and origin is currently
   # a path into SRC_CACHE, where no submodule has ever been mirrored.
   git -C "${dest}" remote set-url origin "${url}"
-  # --detach gives one code path for a tag, a branch and a raw SHA.
-  git -C "${dest}" checkout --quiet --detach "${ref}"
+  # One code path for a tag, a branch and a raw SHA: resolve it in the MIRROR,
+  # which has every branch, then check out the commit.  The clone has only the
+  # default branch as a local one, and 'checkout --detach <any other branch>'
+  # there is an error, not a checkout.
+  local commit
+  commit="$(git -C "${m}" rev-parse --verify --quiet "${ref}^{commit}")" \
+    || { echo "fetch_git: no such ref in ${url}: ${ref}" >&2; exit 1; }
+  git -C "${dest}" checkout --quiet --detach "${commit}"
   git -C "${dest}" submodule update --init --recursive
   log "checked out ${ref} at $(git -C "${dest}" rev-parse --short HEAD)"
 

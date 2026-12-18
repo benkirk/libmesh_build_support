@@ -172,6 +172,11 @@ The manifest names what was built:
 "source_refs": {"libmesh": {"commit": "786737b63dafe6d2e0512dcd9d558eeffc593847", ...}}
 ```
 
+**The first run of the tip job found a bug in `fetch_git`**: given a branch that is not
+the repository's default one, `git checkout --detach` fails, because the clone has no
+such local branch. It now resolves the ref to a commit in the mirror first. Checked with
+the default branch, another branch, an annotated tag, a SHA and a name that does not exist.
+
 **Not verified here:** x86-64 (CI only); FIN-S against this bundle.
 
 **Found, not changed:**
