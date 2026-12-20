@@ -10,12 +10,40 @@
 # findings have come from so far -- the armv8.1-a floor was measured there.
 name: ci
 
+# The paths below are the side of this repository that cannot change what the
+# stack is or how it is verified: prose, the libMesh development loop in dev/,
+# the agent skills, and the fast checks.  A change confined to them starts no
+# stack build -- eighteen jobs and about an hour of runner time otherwise.
+# It is a list of exceptions on purpose: a path nobody classified builds.
+# The two lists must be the same; checks.yml compares them.
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'dev/**'
+      - '.claude/**'
+      - 'test/gate-check.sh'
+      - 'test/team-check.sh'
+      - '.github/workflows/checks.yml'
+      - '.github/workflows/libmesh-gate.yml'
+      - '.github/scripts/libmesh-gate-run.sh'
+      - '.github/scripts/check_prose.py'
+      - '.github/scripts/check-md-links.py'
   pull_request:
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'dev/**'
+      - '.claude/**'
+      - 'test/gate-check.sh'
+      - 'test/team-check.sh'
+      - '.github/workflows/checks.yml'
+      - '.github/workflows/libmesh-gate.yml'
+      - '.github/scripts/libmesh-gate-run.sh'
+      - '.github/scripts/check_prose.py'
+      - '.github/scripts/check-md-links.py'
   workflow_dispatch:
     inputs:
       aggressive_sweep:

@@ -10,13 +10,20 @@ in [`plans/implemented/RELOCATABLE-STACK-PLAN.md`](plans/implemented/RELOCATABLE
 | workflow | trigger | what it answers |
 |---|---|---|
 | `checks.yml` | pushes to `main`, every PR, on demand | the fast gate: does it parse, lint, order itself, do the ISA regexes still match, does every base image build, do the docs' links resolve — about two minutes |
-| `ci.yml` | PRs and `main` (not `**.md`, `docs/**`) | three version profiles × `linux-64` and `linux-aarch64`. `default` verifies on all five base images; `bleeding` and `master` on two and `experimental: true` — `bleeding` until it has been green a while, `master` for good. On `main` it also publishes the builder and devel images |
+| `ci.yml` | PRs and `main`, unless the change is confined to the paths below | three version profiles × `linux-64` and `linux-aarch64`. `default` verifies on all five base images; `bleeding` and `master` on two and `experimental: true` — `bleeding` until it has been green a while, `master` for good. On `main` it also publishes the builder and devel images |
 | `stack.yml` | called, never triggered | the reusable build-and-verify implementation, parameterized |
 | `extended.yml` | Mondays 06:17 UTC, and on demand | the knobs nobody runs daily: fresh conda solve, MKL, parallel HDF5, libMesh from git, a Debian-family builder, the `customer_demo` branch |
 | `customer-demo.yml` | push to `main`, nightly | rebases the `customer_demo` branch onto `main`, verifies it, force-pushes with lease — the one workflow with `contents: write` |
 | `prune-ghcr.yml`, `prune-runs.yml` | monthly, and on demand | keep N images per configuration line; delete runs older than N days. Manual dispatch is a dry run by default; the cron is not |
 
-A docs-only PR runs `checks` and nothing else — which is why the link check
+`ci.yml` ignores what cannot change the stack or its verification: `**.md`,
+`docs/**`, the libMesh development loop (`dev/**`, its two tests, its gate
+workflow), `.claude/**` and the fast checks themselves. Anything else, a
+new path included, builds. libMesh's own source is on its fork and never
+starts a run here; `libmesh-gate.yml` reuses the last published `devel`
+image, whose tag does not move with those paths.
+
+Such a PR runs `checks` and nothing else — which is why the link check
 lives there.
 
 ## Build once, verify everywhere
