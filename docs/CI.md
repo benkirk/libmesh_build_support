@@ -75,7 +75,7 @@ tracked markdown resolves (`.github/scripts/check-md-links.py`). A second job
 builds the builder and verify images on all five bases — A14 is what happens
 when that goes untested.
 
-## `stack.yml`: plan → build → verify → summarise
+## `stack.yml`: plan → build → verify → summarize
 
 `plan` runs `docker/bases.sh --json` and hands the list to the matrix. `build`
 runs `make conda`, `make build`, `make all` as three `docker compose run`
@@ -115,7 +115,7 @@ Each build job writes a block headed `<platform> · <blas> · <mpi>`:
 
 | row | meaning |
 |---|---|
-| built on `<base>`, env from … | the lock actually used, or "a fresh conda-forge solve" — the outcome, not the request. An earlier version printed the input and claimed "from the checked-in lock" on a run that had solved from scratch (A37) |
+| built on `<base>`, env from … | the lock actually used, or "a fresh conda-forge solve" — the outcome, not the request: printing the input would claim "from the checked-in lock" on a run that solved from scratch (A37) |
 | tarball, size, packages | as shipped; `packages` from `etc/stack-manifest.json` |
 | source patches | `source_patches` from the same manifest: which `pkgs/*/patches/` were applied, or none |
 | built from git | `source_refs`: the commit and ref of each package cloned rather than unpacked, or nothing |

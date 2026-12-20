@@ -44,7 +44,7 @@ ADD repo.tar /src
 # content that hash covers, so "the stamps are valid for these sources" is not
 # an assumption here -- it is what the tag means.  A consumer's OWN edits still
 # land with a current mtime and still rebuild what they touch, which is the
-# behaviour that has to survive.
+# behavior that has to survive.
 RUN find "${BUILD_ROOT}/.work/stamps" -type f -exec touch {} + 2>/dev/null || true
 
 ENV BUILD_ROOT=${BUILD_ROOT}

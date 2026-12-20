@@ -16,6 +16,7 @@
 
 .PHONY: all conda wrappers wrappers-check build test relocate validate slim \
         dist distcheck installer installer-check shell shell-check image-shell \
+        libmesh-dev \
         print-config conda-lock \
         clean distclean help
 
@@ -231,7 +232,7 @@ shell-check: $(STAMPS)/build.stamp lib/shell-check.sh lib/devshell.sh
 #-------------------------------------------------------------------------------
 ##@ Shells
 ## shell: an interactive shell that IS the package build environment
-# Not merely $(STACK)/bin on PATH, which is what this used to be.  lib/devshell.sh
+# Not merely $(STACK)/bin on PATH.  lib/devshell.sh
 # runs the same activate_toolchain every pkgs/*/build.sh runs, so CC/CXX/FC,
 # CPPFLAGS/LDFLAGS, PKG_CONFIG_PATH and -- the one that actually bites -- the ISA
 # wrappers ahead of $(STACK)/bin are all what a recipe would see.  Its header
@@ -244,6 +245,13 @@ shell-check: $(STAMPS)/build.stamp lib/shell-check.sh lib/devshell.sh
 shell: $(STAMPS)/wrappers.stamp
 	$(SAY) SHELL '$(STACK)'
 	$(Q)env $(PKG_ENV) bash --rcfile '$(CURDIR)/lib/devshell.sh' -i
+
+## libmesh-dev: build or test a libMesh worktree mounted at /libmesh (see dev/libmesh)
+# The recipe environment, handed to dev/in-container.sh, which builds out of
+# tree under $(BUILD_ROOT)/libmesh-dev and installs nothing into the stack.
+# DEV_ARGS is the verb and its arguments; dev/libmesh is the front end.
+libmesh-dev: $(STAMPS)/wrappers.stamp
+	$(Q)env $(PKG_ENV) bash '$(CURDIR)/dev/in-container.sh' $(DEV_ARGS)
 
 ## image-shell: pull the published image for this config and shell into it
 # The remote counterpart of 'shell': no local build root needed.  Names the tag

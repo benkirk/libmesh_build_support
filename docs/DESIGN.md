@@ -13,9 +13,9 @@ evidence stays there; this file states the constraint and points.
 
 ## The core decision: the conda env *is* the prefix
 
-An earlier revision of the sprint plan had a **harvest** step: build against a conda env in
+The alternative considered and rejected was a **harvest** step: build against a conda env in
 `.toolchain/`, then copy the runtime content we needed into a separate `stack/` prefix
-and discard the env. That step is gone. It was the riskiest part of the design and it
+and discard the env. It was the riskiest part of that design and it
 bought almost nothing. The reasoning is worth recording, because it is the single
 biggest structural decision here.
 

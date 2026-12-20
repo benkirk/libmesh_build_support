@@ -72,7 +72,7 @@ done
 
 # --- host detection is a bug, not a preference --------------------------------
 #
-# '-march=native' would in fact be neutralised by the baseline we append after
+# '-march=native' would in fact be neutralized by the baseline we append after
 # it, so this check is not needed for correctness.  It is here for visibility: a
 # build system reaching for 'native' is doing host detection, and the -march it
 # emitted is rarely the only place that shows up.  Silently correcting it would

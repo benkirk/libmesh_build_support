@@ -51,7 +51,7 @@ import sys
 # 'v', then the 'p', at every position for every branch -- so the searches were
 # 84% of the linux-64 scan (454 s of 538).  Hoisting the shared prefix into a
 # single group lets the engine fail the whole family on one character.  Measured
-# 7.15x on X86_V3 over 66 MB of real instruction text; ~4.6x realised over the
+# 7.15x on X86_V3 over 66 MB of real instruction text; ~4.6x realized over the
 # whole scan.
 #
 # Factoring a match gate is only safe if it preserves the accepted language
@@ -151,7 +151,7 @@ ARM_LEVELS = ["armv8-a", "armv8.1-a", "armv8.2-a", "armv8-a+sve"]
 # This is a heuristic and is treated as one: such objects are reported in their
 # own bucket rather than silently passed, so a library that has CPUID for some
 # unrelated reason AND genuinely unguarded AVX-512 still shows up to be looked
-# at.  It is much better than a name list, and it generalises to packages we
+# at.  It is much better than a name list, and it generalizes to packages we
 # have not written yet.
 CPUID = re.compile(r"\bcpuid\b")
 
@@ -317,7 +317,7 @@ SELF_TEST = [
 #      symbol names inside <> annotations read as instructions, which is how an
 #      aarch64 libz.so came back "requiring x86-64-v2".  Real objdump shapes.
 #   2. The near-misses the PREFIX FACTORING must keep rejecting.  Each is a
-#      one-character neighbour of a real mnemonic that sits in the exact gap a
+#      one-character neighbor of a real mnemonic that sits in the exact gap a
 #      too-wide factoring would open, so the guarantee is a green test, not a
 #      comment.  These are the whole reason the factoring was a plan: 'bls[imr]'
 #      accepts 'blsm', a mnemonic no CPU emits and no corpus contains, so a
@@ -412,7 +412,7 @@ def main(argv=None):
                 targets.append((p, root, objdump, m))
 
     # PROCESSES, not threads.  subprocess.run(objdump) releases the GIL and
-    # parallelises fine, but instructions() and the regex searches after it are
+    # parallelizes fine, but instructions() and the regex searches after it are
     # pure Python and hold it -- so under threads that half ran serially however
     # many workers were asked for.  Measured on the real stack, 4 vCPU, by
     # relocate/isa-bench.py:

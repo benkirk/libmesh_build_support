@@ -35,7 +35,7 @@ jobs:
           fail=0
           while IFS= read -r f; do
             bash -n "$f" || { echo "::error file=$f::does not parse"; fail=1; }
-          done < <(git ls-files '*.sh')
+          done < <(git ls-files '*.sh'; git grep -lE '^#!.*\bbash' -- dev | grep -v '\.sh$')
           exit "$fail"
 
       # --severity=warning, not the default.  The style/info tier is mostly
@@ -45,7 +45,9 @@ jobs:
       - name: shellcheck
         run: |
           command -v shellcheck >/dev/null || sudo apt-get -qq install -y shellcheck
-          git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
+          # dev/ holds commands named without a suffix; they are bash too.
+          { git ls-files '*.sh'; git grep -lE '^#!.*\bbash' -- dev | grep -v '\.sh$'; } \
+            | tr '\n' '\0' | xargs -0 shellcheck --severity=warning
 
       # The installer header is the one shell script a CUSTOMER runs, and it is
       # the one the loop above cannot see: it is *.sh.in, because it carries
@@ -63,7 +65,7 @@ jobs:
       # is discovered at the worst possible moment and on the run least able to
       # afford it.
       - name: Python sources compile
-        run: python3 -m py_compile relocate/*.py .github/scripts/*.py
+        run: python3 -m py_compile relocate/*.py .github/scripts/*.py dev/*.py
 
       # The docs cross-reference by path, and paths move.  Every relative link
       # and every back-ticked *.md path in tracked markdown must name a file
@@ -71,6 +73,14 @@ jobs:
       # docs-only changes, so this is the only gate a docs PR meets.
       - name: Markdown links resolve
         run: python3 .github/scripts/check-md-links.py
+
+      # American spelling, no changelog phrasing, and line budgets, in prose
+      # only: markdown, comments and docstrings.  The self-test runs first so
+      # that "0 findings" cannot mean "the rules matched nothing".
+      - name: Prose rules
+        run: |
+          python3 .github/scripts/check_prose.py --self-test
+          python3 .github/scripts/check_prose.py
 
       # The one real test that needs no build.  It exists because the x86
       # instruction patterns cannot be exercised on an aarch64 developer
@@ -111,6 +121,14 @@ jobs:
       # real pkgs/*/patches/*.patch.  Git only; seconds.
       - name: Source patches
         run: bash test/patch-check.sh
+
+      # The compatibility gate for libMesh branches (dev/gate), every rule of
+      # it, on a synthetic libMesh-shaped repository and synthetic result
+      # lists: an allowed edit passes; an unlisted one, an edited existing test
+      # or example, a shrunken build list, a new failure and a British
+      # spelling each fail -- and the driver's exit status says so.  Git only.
+      - name: Compatibility gate rules
+        run: bash test/gate-check.sh
 
       # The two files that decide what CI runs against.  bases.sh is the one
       # place the image list is read from, so if it stops emitting valid JSON

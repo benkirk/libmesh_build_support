@@ -48,7 +48,7 @@ RPATH_MODE      ?= rpath
 ISA_BASELINE_X86     ?= x86-64-v2
 ISA_BASELINE_AARCH64 ?= armv8.1-a
 # What the compiler wrappers do when a build asks for '-march=native'.  'error'
-# by default: the baseline we append afterwards would neutralise it anyway, so
+# by default: the baseline we append afterwards would neutralize it anyway, so
 # stopping is about visibility -- a build detecting the host CPU is rarely doing
 # it in only one place.  'warn' to get past it.  See wrappers/generate.sh.
 WRAPPER_ON_NATIVE ?= error

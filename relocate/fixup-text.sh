@@ -236,7 +236,7 @@ fi
 # and every one of them names a directory that will not exist on the machine
 # the tarball is unpacked on.
 #
-# So neutralise rather than rewrite, which is the same call already made for
+# So neutralize rather than rewrite, which is the same call already made for
 # H5pubconf.h above: replace the path with something that is obviously not a
 # path.  A stale absolute path invites a consumer to resolve it and silently get
 # nothing; a visible placeholder tells them what happened.  PETSC_DIR is the one
@@ -278,7 +278,7 @@ done < <(
 #
 # Restricted to those two subdirectories ON PURPOSE.  $STACK is itself
 # $BUILD_ROOT/stack, so a sweep over the whole of $BUILD_ROOT matches every
-# prefix path in the tree and neutralises paths the passes above are supposed to
+# prefix path in the tree and neutralizes paths the passes above are supposed to
 # rewrite relatively -- 460 files on the first attempt, against the ~11 that
 # actually needed it.  Blunt instruments here do not fail loudly; they quietly
 # replace working configuration with a placeholder.

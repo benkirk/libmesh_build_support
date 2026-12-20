@@ -4,7 +4,7 @@ PKG_URL     := https://github.com/libMesh/libmesh/releases/download/v$(LIBMESH_V
 
 # Tarball by default -- it is what this stack has always built and what the
 # version pins in profiles/ are chosen for.  'make LIBMESH_SOURCE=git build'
-# clones instead, initialises the contrib submodules and runs ./bootstrap, which
+# clones instead, initializes the contrib submodules and runs ./bootstrap, which
 # is how you reach a tag that publishes no release asset (1.7.6, say).  The
 # default ref builds the SAME version as the tarball, so the two modes are a
 # cross-check on each other rather than two different libMeshes.

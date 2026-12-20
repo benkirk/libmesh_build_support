@@ -1,0 +1,224 @@
+# libmesh-gate -- the compatibility gate for a libMesh development branch.
+#
+# What dev/gate runs on a laptop for one configuration, run here for all of
+# them: two mesh configurations by three methods, on a native x86-64 runner,
+# plus one aarch64 job.  The rules are the libMesh branch's own
+# doc/structured_mesh/compatibility.md; docs/LIBMESH-DEV.md describes the loop.
+#
+# Dispatched by hand, once per pull-request head that is ready for review:
+#
+#   gh workflow run libmesh-gate.yml -f head=structured-mesh-a1-cartesian \
+#       -f base=structured-mesh -f key=A1
+#
+# and once per integration-branch commit, to record what already fails there:
+#
+#   gh workflow run libmesh-gate.yml -f head=structured-mesh -f record_baseline=true
+#
+# The gate is "no new failures against the baseline", so a normal run needs
+# the baseline of its base commit and says so plainly when there is none.
+#
+# Nothing here builds PETSc.  Each job pulls the devel image that the ci
+# workflow published for PROFILE=master at THIS commit of this repository --
+# named by content hash, so it exists exactly when ci has run on it -- and
+# compiles libMesh alone, out of tree, inside it.
+name: libmesh-gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      head:
+        description: 'Branch, tag or SHA of the libMesh fork to test'
+        required: true
+        type: string
+      base:
+        description: 'What it is compared against'
+        required: false
+        default: structured-mesh
+        type: string
+      key:
+        description: 'Stack key (A1 ... B5) whose row of the compatibility table applies'
+        required: false
+        default: ''
+        type: string
+      record_baseline:
+        description: 'Record the result lists of HEAD as the baseline instead of gating'
+        required: false
+        default: false
+        type: boolean
+      repository:
+        description: 'The libMesh fork'
+        required: false
+        default: benkirk/libmesh
+        type: string
+      methods:
+        description: 'JSON list of methods'
+        required: false
+        default: '["opt","devel","dbg"]'
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: libmesh-gate-${{ inputs.head }}-${{ inputs.record_baseline }}
+  cancel-in-progress: true
+
+jobs:
+  #-----------------------------------------------------------------------------
+  # Parts 1 and 2 of the gate need no build: seconds, and they run first so a
+  # branch that edits an existing test never costs six compile jobs.
+  policy:
+    name: diff policy and prose
+    if: ${{ !inputs.record_baseline }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.head }}
+          path: libmesh-src
+          fetch-depth: 0
+      - name: Diff policy
+        env:
+          KEY: ${{ inputs.key }}
+          BASE: ${{ inputs.base }}
+        run: |
+          [ -n "${KEY}" ] || { echo "::error::a gating run needs the 'key' input"; exit 1; }
+          python3 dev/gate_lib.py policy libmesh-src "${KEY}" "origin/${BASE}" | tee -a "${GITHUB_STEP_SUMMARY}"
+          exit "${PIPESTATUS[0]}"
+      - name: Prose added by the branch
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          mb="$(git -C libmesh-src merge-base "origin/${BASE}" HEAD)"
+          git -C libmesh-src diff "${mb}" HEAD -- . \
+              ':(exclude)*Makefile.in' ':(exclude)configure' ':(exclude)aclocal.m4' \
+              ':(exclude)build-aux' ':(exclude)include/include_HEADERS' \
+              ':(exclude)src/libmesh_SOURCES' ':(exclude)include/libmesh/Makefile.am' \
+            > added.diff
+          python3 .github/scripts/check_prose.py --added-lines < added.diff
+
+  #-----------------------------------------------------------------------------
+  check:
+    name: ${{ matrix.config }} ${{ matrix.method }} (${{ matrix.target_platform }})
+    needs: policy
+    # 'policy' is skipped when recording a baseline; run anyway, unless it failed.
+    if: ${{ always() && (needs.policy.result == 'success' || needs.policy.result == 'skipped') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target_platform: [linux-64]
+        config: [replicated, parmesh]
+        method: ${{ fromJSON(inputs.methods) }}
+        include:
+          - { target_platform: linux-aarch64, config: replicated, method: opt }
+    runs-on: ${{ matrix.target_platform == 'linux-aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    # A backstop only.  GitHub keeps no log for a job this cancels, so the real
+    # limit is the 'timeout' on each docker run below, which fails the step and
+    # keeps everything written so far.
+    timeout-minutes: 350
+    env:
+      TARGET_PLATFORM: ${{ matrix.target_platform }}
+      PROFILE: master
+      STAGE: devel
+      CONFIG: ${{ matrix.config }}
+      METHOD: ${{ matrix.method }}
+      CELL: ${{ matrix.target_platform }}-${{ matrix.config }}-${{ matrix.method }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.head }}
+          path: libmesh-src
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Resolve the commits
+        id: sha
+        env:
+          BASE_REF: ${{ inputs.base }}
+          RECORD: ${{ inputs.record_baseline }}
+        run: |
+          head_sha="$(git -C libmesh-src rev-parse HEAD)"
+          if [ "${RECORD}" = true ]; then base_sha="${head_sha}"
+          else base_sha="$(git -C libmesh-src rev-parse "origin/${BASE_REF}")"; fi
+          echo "head=${head_sha}" >> "${GITHUB_OUTPUT}"
+          echo "base=${base_sha}" >> "${GITHUB_OUTPUT}"
+
+      # Restored by exact key: the baseline of this base commit, for this cell.
+      # A cache entry unused for a week is evicted; then record it again.
+      - name: Baseline of the base commit
+        id: baseline
+        uses: actions/cache@v4
+        with:
+          path: baseline.tsv
+          key: libmesh-gate-baseline-${{ env.CELL }}-${{ steps.sha.outputs.base }}
+
+      - name: A gating run needs its baseline
+        if: ${{ !inputs.record_baseline && steps.baseline.outputs.cache-hit != 'true' }}
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          echo "::error::no baseline for ${CELL} at ${BASE} (${{ steps.sha.outputs.base }}). Dispatch with head=${BASE} and record_baseline=true first."
+          exit 1
+
+      - name: Pull the devel image for this commit
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          eval "$(.github/scripts/inputs-sha.sh)"
+          ref="ghcr.io/${{ github.repository }}/devel:${TARGET_PLATFORM}-openblas-mpich-master-${SHA_BUILD}"
+          echo "image: ${ref}"
+          docker pull "${ref}" || {
+            echo "::error::${ref} is not published. The tag is the content hash of this commit's recipes, so it exists once the ci workflow has built PROFILE=master here."
+            exit 1; }
+          echo "IMAGE=${ref}" >> "${GITHUB_ENV}"
+
+      # One step per phase, each bounded, so the log says which one ran out of
+      # time.  dev/ is mounted from this checkout; the rest of /src is the
+      # image's own copy of the same commit.
+      - name: Tools
+        run: timeout 20m .github/scripts/libmesh-gate-run.sh tools
+      - name: Configure
+        run: timeout 20m .github/scripts/libmesh-gate-run.sh configure
+      - name: Build
+        run: timeout 150m .github/scripts/libmesh-gate-run.sh build
+      - name: make check
+        run: timeout 150m .github/scripts/libmesh-gate-run.sh check
+      - name: Result list
+        run: |
+          .github/scripts/libmesh-gate-run.sh results | grep -E $'^[A-Z]+\t' > head.tsv || true
+          [ -s head.tsv ] || { echo "::error::make check produced no result list"; exit 1; }
+          {
+            echo "### ${CELL}"
+            echo
+            echo '```'
+            cut -f1 head.tsv | sort | uniq -c
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Record the baseline
+        if: ${{ inputs.record_baseline }}
+        run: cp head.tsv baseline.tsv
+
+      - name: No new failures against the baseline
+        if: ${{ !inputs.record_baseline }}
+        run: |
+          python3 dev/gate_lib.py results baseline.tsv head.tsv | tee -a "${GITHUB_STEP_SUMMARY}"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Keep the result list and the tail of the log
+        if: ${{ always() }}
+        run: |
+          mkdir -p out
+          cp -f head.tsv baseline.tsv out/ 2>/dev/null || true
+          .github/scripts/libmesh-gate-run.sh log > out/check-tail.log 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: libmesh-gate-${{ env.CELL }}
+          path: out/
+          retention-days: 30

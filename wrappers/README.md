@@ -51,7 +51,7 @@ instructions.
 
 ## `-march=native`
 
-Refused, with an explanation. The baseline appended afterwards would neutralise
+Refused, with an explanation. The baseline appended afterwards would neutralize
 it anyway, so this is about visibility rather than correctness: a build reaching
 for `native` is doing host detection, and that is rarely confined to one flag.
 `WRAPPER_ON_NATIVE=warn` — a make knob, and also readable at run time — downgrades
@@ -67,7 +67,7 @@ Checking the command line would only prove we appended a flag; the flag is not
 the claim, the emitted instructions are.
 
 The negative control is the load-bearing part. "No above-baseline instructions"
-is also what a broken test prints — a source that does not vectorise, a regex
+is also what a broken test prints — a source that does not vectorize, a regex
 that never matches, a compiler that ignored the flag. So each case is compiled
 twice from the same source with the same permissive `-march`: once through the
 real compiler, which **must** produce above-baseline code, and once through the

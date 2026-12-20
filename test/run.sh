@@ -68,6 +68,28 @@ fail () { echo "FAIL: $*" >&2; exit 1; }
 # Parameterised over the output prefix so the Trilinos binary below is held to
 # exactly the same standard as smoke.c -- there is only one way for a binary in
 # this tree to prove it is really MPI-linked, and it should not be reimplemented.
+# Run a command with its stdout in 'out' and its stderr in 'err' (the caller's
+# locals), and return its status.
+#
+# Kept apart because they are written by different processes: each smoke
+# program prints its result lines from rank 0 alone, on stdout, so those lines
+# have one writer and arrive whole.  Stderr has a writer per rank -- Kokkos
+# warns from every one -- and merged into the same stream it lands in the
+# middle of a result line:
+#     ...oversubscribing your CPU cores.trilinos: rank 0/4
+# The assertions read 'out'.  'err' is shown, never parsed.
+capture () {
+  local ef rc=0
+  ef="$(mktemp "${TMPDIR:-/tmp}/smoke-err.XXXXXX")"
+  out=$("$@" 2>"${ef}") || rc=$?
+  err=$(cat "${ef}"); rm -f "${ef}"
+  return "${rc}"
+}
+show () {  # the captured output, indented, stderr after stdout
+  [ -z "${out}" ] || sed 's/^/    /' <<<"${out}"
+  [ -z "${err}" ] || sed 's/^/    [stderr] /' <<<"${err}"
+}
+
 assert_ranks () {
   local tag="$1" want="$2" out="$3" r seen
   for (( r = 0; r < want; r++ )); do
@@ -123,7 +145,7 @@ run_ex4 () {
               "-d 2 -n 15|out_2.e" \
               "-d 3 -n 6|out_3.e"; do
     # Two statements: bash expands every word of a 'local' before assigning any
-    # of them, so a second initialiser referring to the first gets nothing.
+    # of them, so a second initializer referring to the first gets nothing.
     opts="${spec%%|*}"
     want="${spec##*|}"
     echo "--- introduction_ex4 ${label} ${opts}  -> ${want}"
@@ -151,14 +173,14 @@ run_ex4 () {
 # 0 -- more than one would mean the ranks did not share a communicator.
 run_sync_amr () {
   local label="$1"; shift
-  local out n
+  local out err n
   [ -x "${SYNC_AMR_BIN}" ] || { echo "--- sync_amr skipped: libMesh not in this stack"; return 0; }
   echo "--- sync_amr ${label}"
-  out=$( "$@" "${SYNC_AMR_BIN}" gen 2>&1 ) \
-    || { echo "${out}" | tail -20; fail "sync_amr ${label} exited non-zero -- BoundaryInfo::sync() on a refined mesh (pkgs/libmesh/patches/0001)"; }
+  capture "$@" "${SYNC_AMR_BIN}" gen \
+    || { show | tail -20; fail "sync_amr ${label} exited non-zero -- BoundaryInfo::sync() on a refined mesh (pkgs/libmesh/patches/0001)"; }
   grep '^boundary mesh:' <<<"${out}" | sed 's/^/    /'
   n=$(grep -c '^sync OK$' <<<"${out}" || true)
-  [ "${n}" -eq 1 ] || { echo "${out}" | tail -20; fail "sync_amr ${label}: expected one 'sync OK' line, saw ${n}"; }
+  [ "${n}" -eq 1 ] || { show | tail -20; fail "sync_amr ${label}: expected one 'sync OK' line, saw ${n}"; }
 }
 
 #------------------------------------------------------------------------------
@@ -241,14 +263,14 @@ check_libmesh_include_paths () {
 # how real output stops being read.
 run_trilinos () {
   local label="$1" want="$2"; shift 2
-  local out
+  local out err
   [ -x "${TRILINOS_SMOKE_BIN}" ] \
     || { echo "--- trilinos_smoke skipped: not shipped in this stack"; return 0; }
   echo "--- trilinos_smoke ${label}"
-  out=$( OMP_NUM_THREADS="${SMOKE_OMP_THREADS}" OMP_PROC_BIND=false \
-         "$@" "${TRILINOS_SMOKE_BIN}" 2>&1 ) \
-    || { echo "${out}" | tail -20; fail "trilinos_smoke exited non-zero"; }
-  echo "${out}" | sed 's/^/    /'
+  capture env OMP_NUM_THREADS="${SMOKE_OMP_THREADS}" OMP_PROC_BIND=false \
+         "$@" "${TRILINOS_SMOKE_BIN}" \
+    || { show | tail -20; fail "trilinos_smoke exited non-zero"; }
+  show
   assert_ranks trilinos "${want}" "${out}"
 }
 
@@ -328,7 +350,7 @@ case "${MODE}" in
     # against this stack is inside the template, before the prune, where the
     # whole toolchain is present.  A customer compiling against the shipped
     # tarball uses their own compiler, and mpicc is still useful to them --
-    # 'mpicc -show' yields the flags, and MPICH honours MPICH_CC to point the
+    # 'mpicc -show' yields the flags, and MPICH honors MPICH_CC to point the
     # wrapper at a compiler of their choosing.
     cc_in_tree=""
     for c in "${STACK}"/bin/*-gcc "${STACK}"/bin/*-cc "${STACK}/bin/gcc" "${STACK}/bin/cc"; do

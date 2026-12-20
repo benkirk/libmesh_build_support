@@ -1,5 +1,5 @@
 # profiles/default.mk -- the version set built by default.
-# Successor to utils/versions/{default,devel}.sh from the v0 static stack.
+# Ported from utils/versions/{default,devel}.sh of the v0 static stack.
 #
 # Only source-built packages are pinned here; conda-provided versions are
 # pinned in conda/env/*.yml and locked in conda/lock/.
@@ -17,7 +17,7 @@ PETSC_VERSION    ?= 3.20.5
 #
 #     make LIBMESH_SOURCE=git LIBMESH_GIT_REF=v1.7.6 build
 #
-# which clones the tag, initialises the contrib submodules and bootstraps it.
+# which clones the tag, initializes the contrib submodules and bootstraps it.
 # The autotools that needs live in the conda env and git lives in the builder
 # image.  The pin stays at 1.7.9 because the tarball path is what the whole
 # matrix exercises; the git path is opt-in and weekly.

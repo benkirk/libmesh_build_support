@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Before and after: run the same examples on a branch and on its base, and
+# report whether their output is identical and how their run times compare.
+# This is the check behind "existing behavior is unchanged" for the pull
+# requests that touch core classes.
+#
+#   dev/compare -k KEY [-c CONFIG] [-m METHOD] [-r REPEAT] [EXAMPLE...]
+#
+# EXAMPLE is a directory under examples/, such as introduction/introduction_ex4.
+# Without any, a short fixed set is used (COMPARE_EXAMPLES below).  The base is
+# the integration branch's worktree; both trees are built with METHOD (default
+# opt: a time ratio in a debug build says little).  The best of REPEAT runs is
+# kept (default 3), on one rank.
+set -euo pipefail
+# shellcheck source=dev/lib.sh
+. "$(dirname "$0")/lib.sh"
+
+COMPARE_EXAMPLES="introduction/introduction_ex3 introduction/introduction_ex4
+  adaptivity/adaptivity_ex3 systems_of_equations/systems_of_equations_ex2
+  transient/transient_ex1 subdomains/subdomains_ex1"
+
+key=""; config=replicated; method=opt; repeat=3
+while getopts "k:c:m:r:h" o; do
+  case "${o}" in
+    k) key="${OPTARG}" ;; c) config="${OPTARG}" ;; m) method="${OPTARG}" ;;
+    r) repeat="${OPTARG}" ;;
+    h) sed -n '2,14p' "$0"; exit 0 ;;
+    *) sed -n '2,14p' "$0" >&2; exit 64 ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ -n "${key}" ] || { sed -n '2,14p' "$0" >&2; exit 64; }
+# shellcheck disable=SC2086  # the default is a whitespace-separated list
+[ $# -gt 0 ] || set -- ${COMPARE_EXAMPLES}
+
+head_wt="$(worktree_of "$(stack_field "${key}" 3)")"
+base_wt="$(worktree_of "${LIBMESH_INTEGRATION}")"
+[ -d "${head_wt}" ] || die "no worktree for ${key} at ${head_wt}"
+[ -d "${base_wt}" ] || die "no worktree of ${LIBMESH_INTEGRATION} at ${base_wt} (dev/gate --record-baseline makes it)"
+
+export LIBMESH_DEV_REPEAT="${repeat}"
+for wt in "${base_wt}" "${head_wt}"; do
+  "${DEV_DIR}/libmesh" -C "${wt}" -c "${config}" -m "${method}" configure
+  "${DEV_DIR}/libmesh" -C "${wt}" -c "${config}" -m "${method}" build
+  "${DEV_DIR}/libmesh" -C "${wt}" -c "${config}" -m "${method}" examples "$@"
+done
+"${DEV_DIR}/libmesh" -C "${head_wt}" -c "${config}" -m "${method}" compare "$(basename "${base_wt}")"

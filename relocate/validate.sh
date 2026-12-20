@@ -435,7 +435,7 @@ ISAPY
     fi
     # Runtime-dispatch libraries legitimately carry higher kernels behind a
     # CPUID check.  Reported, never fatal -- flagging them would be flagging
-    # correct behaviour, on precisely the libraries where a hit is expected.
+    # correct behavior, on precisely the libraries where a hit is expected.
     [ "${ISA_DISPATCH}" -eq 0 ] || \
       warn "${ISA_DISPATCH} object(s) above baseline but carrying CPUID dispatch (expected: OpenBLAS, libgfortran matmul, MPICH yaksa kernels)"
   else

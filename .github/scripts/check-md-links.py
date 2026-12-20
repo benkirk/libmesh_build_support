@@ -9,7 +9,10 @@ A checker that only reads the first form checks almost nothing here.
 Fenced code is blanked (not removed, so line numbers hold). URL schemes and
 pure in-page anchors are skipped in pass one; an anchor into a markdown file
 must match one of its headings, slugged the way GitHub does. Pass two skips
-docs/plans/implemented/, whose bodies deliberately name paths as they were.
+docs/plans/implemented/, whose bodies deliberately name paths as they were,
+and dev/exchange/, which documents a directory that lives outside this repo.
+It also skips a path that says it is elsewhere: one rooted at a $VARIABLE, or
+under doc/structured_mesh/, which is the libMesh fork's design directory.
 
 Emits ::error file=,line= so the finding lands on the line in the PR view.
 """
@@ -18,6 +21,7 @@ import os, re, subprocess, sys
 LINK = re.compile(r'\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*(\S+)', re.M)
 TICKED = re.compile(r'`([^`\s*<>]+\.md)`')
 SCHEME = re.compile(r'^[a-z][a-z0-9+.-]*:')
+ELSEWHERE = ('$', 'doc/structured_mesh/')
 FENCE = re.compile(r'^\s*(```|~~~)')
 HEADING = re.compile(r'^#{1,6}\s+(.*?)\s*#*\s*$')
 
@@ -56,10 +60,12 @@ for f in files:
                 print(f'::error file={f},line={n}::broken link {t!r}: {target} does not exist'); fail += 1
             elif anchor and target.endswith('.md') and anchor not in headings(target):
                 print(f'::error file={f},line={n}::broken anchor {t!r}: no heading #{anchor} in {target}'); fail += 1
-        if f.startswith('docs/plans/implemented/'):
+        if f.startswith(('docs/plans/implemented/', 'dev/exchange/')):
             continue
         for m in TICKED.finditer(l):
             t = m.group(1)
+            if t.startswith(ELSEWHERE):
+                continue
             checked += 1
             if not (os.path.exists(os.path.normpath(os.path.join(d, t))) or os.path.exists(t)):
                 print(f'::error file={f},line={n}::`{t}` names a markdown file that does not exist'); fail += 1

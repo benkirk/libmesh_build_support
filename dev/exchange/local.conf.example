@@ -1,0 +1,20 @@
+# Machine-local settings for the dev/ tools.  Shell assignments, read by
+# dev/lib.sh.  This file lives in the exchange directory, outside every
+# repository: paths, hosts, accounts and anything about a private project
+# belong here and nowhere tracked.
+
+# The command that arbitrates the laptop's one build-or-MPI slot, if other
+# sessions on this machine share one.  Called as:
+#   $SLOT_TOOL slot take --role $SLOT_ROLE --what W --pid P --wait
+#   $SLOT_TOOL slot free --pid P
+#SLOT_TOOL="python3 /path/to/exchange.py"
+#SLOT_ROLE=libmesh
+
+# Where things are, if not the defaults in dev/lib.sh.
+#LIBMESH_CHECKOUT="$HOME/codes/libmesh"
+#LIBMESH_WORKTREES="$HOME/codes/libmesh.worktrees"
+#LIBMESH_REMOTE=benkirk
+
+# A second compose file, for instance one that names shared, external
+# conda-pkgs and src-cache volumes so a new build root downloads nothing twice.
+#LIBMESH_DEV_COMPOSE_EXTRA="$HOME/codes/libmesh.runs/structured-mesh/caches.override.yaml"

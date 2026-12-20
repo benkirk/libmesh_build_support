@@ -77,7 +77,7 @@ log "archiver ${ar_bin}, ranlib ${ranlib_bin}"
 # the stack through libMesh, which is where the mesh I/O actually lives.
 #
 # The two additions to v0's "-g -O2" are compiler-compatibility flags, not
-# choices about how PETSc is built.  Both restore behaviour that newer GCC
+# choices about how PETSc is built.  Both restore behavior that newer GCC
 # changed out from under the pinned TPL sources:
 #
 #   -Wno-implicit-function-declaration  GCC 14 promoted implicit declarations

@@ -177,10 +177,10 @@ mv -f "${INSTALLER}.tmp" "${INSTALLER}"
 # Consequence, stated rather than discovered: `make dist` alone writes no
 # SHA256SUMS, because it has no .run to name.
 #
-# Hashed by ABSOLUTE path and named by basename -- an earlier version cd'd into
-# the installer's directory and hashed bare names, which worked only because the
-# tarball happens to live there too, and failed SILENTLY (a traceback into a
-# redirect, exit 0, no SHA256SUMS) the first time it did not.
+# Hashed by ABSOLUTE path and named by basename.  Changing into the installer's
+# directory and hashing bare names works only while the tarball happens to live
+# there too, and fails SILENTLY (a traceback into a redirect, exit 0, no
+# SHA256SUMS) when it does not.
 "${PY}" -c '
 import hashlib, os, sys
 lines = []

@@ -79,6 +79,19 @@ services:
     tty: true
 
   ## verify: unpack and test the tarball on a pristine, poorer image.
+  # The libMesh development loop (dev/libmesh): the builder image, with a
+  # libMesh worktree from the host mounted at /libmesh.  The list of volumes is
+  # repeated in full because a YAML merge replaces a list, it does not extend it.
+  libmesh-dev:
+    <<: *common
+    volumes:
+      - ..:/src
+      - build-root:/opt/libmesh-stack-build-root
+      - conda-pkgs:/cache/conda-pkgs
+      - src-cache:/cache/src
+      - ${LIBMESH_SRC:-/var/empty}:/libmesh
+    command: ["make", "help"]
+
   verify:
     build:
       context: ..
@@ -119,7 +132,7 @@ services:
           echo
           echo "=== the installer, on this same image"
           # Every phase is bounded and named.  Without this a hang surfaces as
-          # a job cancelled at the 30-minute mark with NO log retrievable at
+          # a job canceled at the 30-minute mark with NO log retrievable at
           # all -- which is exactly how the first version of this leg failed on
           # aarch64, and why it could not be diagnosed from CI.  A bounded
           # phase turns that into one line naming what stopped.

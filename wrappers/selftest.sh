@@ -10,7 +10,7 @@
 #
 # THE NEGATIVE CONTROL IS THE LOAD-BEARING PART.  "No above-baseline
 # instructions found" is exactly what a broken test prints too -- a source that
-# does not vectorise, a regex that never matches, a compiler that ignored the
+# does not vectorize, a regex that never matches, a compiler that ignored the
 # flag.  So each case is run twice: once through the REAL compiler with a
 # permissive -march, which must produce above-baseline code, and once through
 # the wrapper with the identical arguments, which must not.  If the control does
@@ -73,7 +73,7 @@ EOF
 # here, so the two can never disagree about what "above" means.
 above_baseline () {
   # Two statements, not one: bash expands every word of a 'local' command before
-  # performing any of its assignments, so a second initialiser referring to the
+  # performing any of its assignments, so a second initializer referring to the
   # first gets an empty value -- and under 'set -u' the subshell in it dies
   # noisily while the caller carries on with a degenerate filename.
   local dir="$1"
