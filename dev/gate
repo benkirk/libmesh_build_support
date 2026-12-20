@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# The compatibility gate for one stack branch.  The rules are in the design
+# (doc/structured_mesh/compatibility.md on the libMesh branch); this runs them.
+#
+#   dev/gate -k KEY [--policy-only] [-c CONFIG] [-m METHOD] [-n NP]
+#   dev/gate --record-baseline      [-c CONFIG] [-m METHOD] [-n NP]
+#
+# Three parts, in order, each cheaper than the next:
+#   1. diff policy   existing files changed only where the design lists them;
+#                    no existing test or example edited      (dev/gate_lib.py)
+#   2. prose         American spelling and present-tense comments in what the
+#                    branch adds                 (.github/scripts/check_prose.py)
+#   3. make check    no test that passes in the baseline fails or disappears
+#
+# This is the FAST gate: one configuration and one method, replicated/devel by
+# default.  The full matrix runs in CI (.github/workflows/libmesh-gate.yml).
+# --record-baseline runs part 3 on the integration branch and keeps the result
+# list; do it once per integration-branch commit.
+#
+# The report is printed and kept under ${LIBMESH_RUNS}/results/.
+set -euo pipefail
+# shellcheck source=dev/lib.sh
+. "$(dirname "$0")/lib.sh"
+
+key=""; policy_only=0; baseline=0; config=replicated; method=devel; np=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -k) key="$2"; shift 2 ;;
+    -c) config="$2"; shift 2 ;;
+    -m) method="$2"; shift 2 ;;
+    -n) np="$2"; shift 2 ;;
+    --policy-only) policy_only=1; shift ;;
+    --record-baseline) baseline=1; shift ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    *) sed -n '2,21p' "$0" >&2; exit 64 ;;
+  esac
+done
+
+bdir="${LIBMESH_RUNS}/baseline"; bfile="${bdir}/${config}-${method}-np${np}.tsv"
+only_results () { grep -E $'^[A-Z]+\t' || true; }
+check_into () {  # WORKTREE OUTFILE
+  "${DEV_DIR}/libmesh" -C "$1" -c "${config}" -m "${method}" -n "${np}" configure
+  "${DEV_DIR}/libmesh" -C "$1" -c "${config}" -m "${method}" -n "${np}" build
+  "${DEV_DIR}/libmesh" -C "$1" -c "${config}" -m "${method}" -n "${np}" check
+  "${DEV_DIR}/libmesh" -C "$1" -c "${config}" -m "${method}" -n "${np}" results | only_results > "$2"
+  [ -s "$2" ] || die "the check produced an empty result list"
+}
+
+if [ "${baseline}" = 1 ]; then
+  wt="$(worktree_of "${LIBMESH_INTEGRATION}")"
+  if [ ! -d "${wt}" ]; then
+    git -C "${LIBMESH_CHECKOUT}" fetch --quiet "${LIBMESH_REMOTE}"
+    mkdir -p "${LIBMESH_WORKTREES}"
+    git -C "${LIBMESH_CHECKOUT}" worktree add --detach "${wt}" "${LIBMESH_REMOTE}/${LIBMESH_INTEGRATION}"
+    git -C "${wt}" submodule update --init --quiet
+  fi
+  mkdir -p "${bdir}"
+  check_into "${wt}" "${bfile}.new"
+  mv -f "${bfile}.new" "${bfile}"
+  git -C "${wt}" rev-parse HEAD > "${bfile%.tsv}.sha"
+  echo "baseline recorded: ${bfile} ($(wc -l < "${bfile}" | tr -d ' ') tests, $(grep -cv -E '^(PASS|SKIP|XFAIL)' "${bfile}" || true) not passing)"
+  exit 0
+fi
+
+[ -n "${key}" ] || { sed -n '2,21p' "$0" >&2; exit 64; }
+branch="$(stack_field "${key}" 3)"; base="$(stack_field "${key}" 4)"
+wt="$(worktree_of "${branch}")"
+[ -d "${wt}" ] || die "no worktree for ${key} at ${wt} (dev/stack start ${key})"
+git -C "${wt}" show-ref --verify --quiet "refs/heads/${base}" || base="${LIBMESH_REMOTE}/${base}"
+sha="$(git -C "${wt}" rev-parse --short HEAD)"
+mkdir -p "${LIBMESH_RUNS}/results"
+report="${LIBMESH_RUNS}/results/gate-${key}-${sha}.md"
+rc=0
+
+# Each part writes to the report with a plain redirection, never through a
+# pipe: a pipeline runs its left side in a subshell, and a failure recorded
+# there would be lost -- the gate would pass whatever it found.
+{
+  echo "# Gate: ${key} (${branch} at ${sha}) against ${base}"
+  echo
+  [ -z "$(git -C "${wt}" status --porcelain --untracked-files=no)" ] \
+    || echo "NOTE: the worktree has uncommitted changes; the gate reads commits only."
+  echo "## 1. Diff policy"; echo; echo '```'
+  python3 "${DEV_DIR}/gate_lib.py" policy "${wt}" "${key}" "${base}" || rc=1
+  echo '```'; echo
+  echo "## 2. Prose added by the branch"; echo; echo '```'
+} > "${report}"
+# Generated files are a tool's text, not ours.
+git -C "${wt}" diff "$(git -C "${wt}" merge-base "${base}" HEAD)" HEAD -- . \
+    ':(exclude)*Makefile.in' ':(exclude)configure' ':(exclude)aclocal.m4' \
+    ':(exclude)build-aux' ':(exclude)include/include_HEADERS' \
+    ':(exclude)src/libmesh_SOURCES' ':(exclude)include/libmesh/Makefile.am' \
+    > "${report}.diff"
+python3 "${REPO_ROOT}/.github/scripts/check_prose.py" --added-lines \
+    < "${report}.diff" >> "${report}" || rc=1
+rm -f "${report}.diff"
+{ echo '```'; echo; } >> "${report}"
+
+if [ "${policy_only}" = 1 ]; then
+  echo "(parts 1 and 2 only)" >> "${report}"
+else
+  [ -s "${bfile}" ] || die "no baseline at ${bfile}: run dev/gate --record-baseline first"
+  head="${LIBMESH_RUNS}/results/gate-${key}-${sha}-${config}-${method}-np${np}.tsv"
+  check_into "${wt}" "${head}"
+  {
+    echo "## 3. make check, ${config}/${method}, ${np} rank(s), against the baseline at $(cut -c1-9 "${bfile%.tsv}.sha" 2>/dev/null || echo '?')"
+    echo; echo '```'
+    python3 "${DEV_DIR}/gate_lib.py" results "${bfile}" "${head}" || rc=1
+    echo '```'
+  } >> "${report}"
+fi
+
+echo >> "${report}"
+if [ "${rc}" = 0 ]; then echo "GATE: pass" >> "${report}"; else echo "GATE: FAIL" >> "${report}"; fi
+cat "${report}"
+echo "report: ${report}"
+exit "${rc}"
