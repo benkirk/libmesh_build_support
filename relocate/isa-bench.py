@@ -7,10 +7,10 @@ asymmetry that large is a fact about the code, not about the hardware, and this
 exists to find out which part.
 
 The hypothesis it was written to test: isa-scan.py used a ThreadPoolExecutor.
-subprocess.run(objdump) releases the GIL and parallelises properly, but
+subprocess.run(objdump) releases the GIL and parallelizes properly, but
 instructions() -- splitlines, then a match and a sub per line -- and the four to
 six full-text regex searches after it are pure Python and hold the GIL, so that
-half was serialised across the workers no matter how many there were.  Confirmed,
+half was serialized across the workers no matter how many there were.  Confirmed,
 and the fix has landed: isa-scan.py uses processes.
 
 The second half of that hypothesis was WRONG, and this is what measuring it was
@@ -33,7 +33,7 @@ branches anchored with \b, and Python's re tries each alternative at every
 position.
 
 That makes the remaining headroom architecture-specific, and worth knowing
-before anyone optimises further: after the switch to processes, objdump is 56%
+before anyone optimizes further: after the switch to processes, objdump is 56%
 of what is left on aarch64 and only 10% on linux-64.  Cheaper matching would
 barely register on aarch64 and is nearly the whole cost on linux-64 -- which is
 also the slower build.

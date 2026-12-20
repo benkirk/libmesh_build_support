@@ -56,7 +56,7 @@ int main(int argc, char **argv)
     }
 
     /* Prove the ranks can actually talk to each other, not merely that they
-     * each initialised a communicator.  Sum of 0..size-1 is checked in closed
+     * each initialized a communicator.  Sum of 0..size-1 is checked in closed
      * form, so a broken reduction cannot coincidentally agree. */
     {
         int mine = rank, total = -1, expect = size * (size - 1) / 2;

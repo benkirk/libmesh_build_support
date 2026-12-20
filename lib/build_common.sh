@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sourced by every pkgs/<name>/build.sh.  Direct descendant of the helper block
-# in the old build_config.sh.in, minus the autoconf substitution that baked
+# Sourced by every pkgs/<name>/build.sh.  Descends from the helper block of
+# v0's build_config.sh.in, without the autoconf substitution that baked
 # absolute paths into everything.
 #
 # Provided by mk/pkg.mk: STACK WORK SRC_CACHE CONDA_HOME NPROC MAKE_J_L
@@ -103,7 +103,7 @@ activate_toolchain () {
   # inherited values -- those were scrubbed above.
   #
   # Deliberately NOT adding -Wl,-rpath-link here, though four places in this
-  # repo pass it by hand and centralising it looks like the obvious cleanup.
+  # repo pass it by hand and centralizing it looks like the obvious cleanup.
   # Measured: the activate.d scripts sourced just above already export it.
   # activate-gcc_<platform>.sh sets
   #

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # goodbye -- a customer application that links the customer's OWN libhello.so
-# (from the sibling 'hello' package) AND initialises libMesh for real.
+# (from the sibling 'hello' package) AND initializes libMesh for real.
 #
 # It installs its binary into $STACK/libexec/stack-tests/, which is the one
 # thing that makes a package TRAVEL: test/run.sh runs every executable there,

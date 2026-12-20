@@ -161,7 +161,7 @@ def plan(versions: list[dict], keep: int, protect: re.Pattern | None):
 
         m = next((HASH_TAG.match(t) for t in tags if HASH_TAG.match(t)), None)
         if not m:
-            # Defensive, as in the original: an unrecognised convention is
+            # Defensive, as in the original: an unrecognized convention is
             # somebody else's intent, not garbage.
             keeps.append((v, f"unrecognised tags {tags}"))
             continue

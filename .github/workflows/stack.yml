@@ -229,7 +229,7 @@ jobs:
     # that.
     #
     # The budget is enforced per-STEP, with 'timeout', rather than here.  A job
-    # timeout cancels the job, and a cancelled job does not run its remaining
+    # timeout cancels the job, and a canceled job does not run its remaining
     # steps -- not even 'if: always()' ones -- so the run that most needs its
     # logs is exactly the run that loses them.  Bounding the long steps instead
     # lets them fail red and hands control back to Collect diagnostics,
@@ -302,7 +302,7 @@ jobs:
           # avoid comes back.
           # The ISA bench has to be in this sum, not alongside it.  It is a long
           # step like any other, and leaving it out is how a 45-minute
-          # measurement turns into a job cancelled at the backstop -- losing the
+          # measurement turns into a job canceled at the backstop -- losing the
           # diagnostics, the tarball and the measurement itself.
           bench=0
           if [ "${PROFILE_ISA}" = true ]; then bench=45; fi
@@ -325,7 +325,7 @@ jobs:
       #
       # Computed in a step rather than in 'env:' because base_image contains ':'
       # and can contain '/', which are not legal in an artifact name, and GitHub
-      # expressions have no string-replace function to sanitise them with.
+      # expressions have no string-replace function to sanitize them with.
       - name: Names
         id: names
         run: |
@@ -597,9 +597,8 @@ jobs:
             # Report what the env was actually built from, not what was asked
             # for.  These are not the same thing: bootstrap.sh falls back to
             # solving when no lock exists for the configuration, and there is
-            # no linux-64 lock (A37).  An earlier version of this line printed
-            # the input and so claimed "from the checked-in lock" on a run that
-            # had solved from scratch.
+            # no linux-64 lock (A37).  Printing the input instead would claim
+            # "from the checked-in lock" on a run that had solved from scratch.
             case "${{ inputs.hdf5_parallel }}" in yes) h5=hdf5par ;; *) h5=hdf5ser ;; esac
             lock="conda/lock/${{ inputs.target_platform }}-${{ inputs.blas_provider }}-${{ inputs.mpi_family }}-${h5}.lock"
             if [ "${{ inputs.ignore_lock }}" = true ]; then
@@ -737,7 +736,7 @@ jobs:
   #
   # fail-fast is off on purpose.  "It runs on almalinux:9 but not on
   # opensuse/leap:15" is the single most useful thing this matrix can tell us,
-  # and cancelling the other four the moment one goes red destroys it.
+  # and canceling the other four the moment one goes red destroys it.
   verify:
     needs: [plan, build]
     runs-on: ${{ inputs.target_platform == 'linux-aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -783,9 +782,9 @@ jobs:
           set -o pipefail
           # The timeout is RUNNER-SIDE, and that is the whole point.
           #
-          # This job has been cancelled three times at the 30-minute mark with
+          # This job has been canceled three times at the 30-minute mark with
           # no log retrievable at all: GitHub cancels a job that exceeds
-          # timeout-minutes, and it does not retain logs for a cancelled job.
+          # timeout-minutes, and it does not retain logs for a canceled job.
           # The per-phase timeouts inside compose.yaml cannot help, because the
           # container stops being scheduled -- a 600s timeout sat unfired for
           # 20 minutes.  The runner process stays alive throughout (it is what
@@ -824,7 +823,7 @@ jobs:
           echo "SAFE_BASE=${safe}" >> "$GITHUB_ENV"
 
           # The FILE name has to be unique across the whole run, not just the
-          # artifact name: 'summarise' downloads with merge-multiple, which
+          # artifact name: 'summarize' downloads with merge-multiple, which
           # flattens every artifact into one directory.  Both platforms verify
           # on the same five base images, so 'verify-almalinux-9.json' collided
           # with itself and ten sidecars rendered as five rows -- half the
@@ -865,7 +864,7 @@ jobs:
   # weekly matrix nobody reads.
   #
   # if: always() and no 'needs' guard on their results, because the runs worth
-  # summarising are exactly the ones where something failed.
+  # summarizing are exactly the ones where something failed.
   summarise:
     needs: [plan, build, verify]
     if: always()

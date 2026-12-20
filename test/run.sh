@@ -123,7 +123,7 @@ run_ex4 () {
               "-d 2 -n 15|out_2.e" \
               "-d 3 -n 6|out_3.e"; do
     # Two statements: bash expands every word of a 'local' before assigning any
-    # of them, so a second initialiser referring to the first gets nothing.
+    # of them, so a second initializer referring to the first gets nothing.
     opts="${spec%%|*}"
     want="${spec##*|}"
     echo "--- introduction_ex4 ${label} ${opts}  -> ${want}"
@@ -328,7 +328,7 @@ case "${MODE}" in
     # against this stack is inside the template, before the prune, where the
     # whole toolchain is present.  A customer compiling against the shipped
     # tarball uses their own compiler, and mpicc is still useful to them --
-    # 'mpicc -show' yields the flags, and MPICH honours MPICH_CC to point the
+    # 'mpicc -show' yields the flags, and MPICH honors MPICH_CC to point the
     # wrapper at a compiler of their choosing.
     cc_in_tree=""
     for c in "${STACK}"/bin/*-gcc "${STACK}"/bin/*-cc "${STACK}/bin/gcc" "${STACK}/bin/cc"; do

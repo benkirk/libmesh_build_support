@@ -10,7 +10,7 @@
 #PROFILE         := default
 
 # Where libMesh's sources come from.  'tarball' is the release asset and is the
-# default; 'git' clones, initialises the contrib submodules and runs ./bootstrap,
+# default; 'git' clones, initializes the contrib submodules and runs ./bootstrap,
 # which is how you build a tag that publishes no release asset.  The default ref
 # is the same version the tarball would give you.
 #LIBMESH_SOURCE  := tarball         # tarball | git

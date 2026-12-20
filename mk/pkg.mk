@@ -1,8 +1,8 @@
 # mk/pkg.mk -- the generic per-package build rule.
 #
-# Successor to the old rules/Make.pkg_deps, which needed three near-identical
-# pattern rules because packages installed into <pkg>/<version>-<compiler-id>/
-# directories.  With a single merged prefix there is exactly one rule.
+# v0's rules/Make.pkg_deps needed three near-identical pattern rules, because
+# packages installed into <pkg>/<version>-<compiler-id>/ directories.  With a
+# single merged prefix there is exactly one rule.
 #
 # Dependencies are expressed as stamp prerequisites, so -- unlike the old
 # .NOTPARALLEL: build -- independent packages can build concurrently.

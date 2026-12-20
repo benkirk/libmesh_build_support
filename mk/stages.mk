@@ -231,7 +231,7 @@ shell-check: $(STAMPS)/build.stamp lib/shell-check.sh lib/devshell.sh
 #-------------------------------------------------------------------------------
 ##@ Shells
 ## shell: an interactive shell that IS the package build environment
-# Not merely $(STACK)/bin on PATH, which is what this used to be.  lib/devshell.sh
+# Not merely $(STACK)/bin on PATH.  lib/devshell.sh
 # runs the same activate_toolchain every pkgs/*/build.sh runs, so CC/CXX/FC,
 # CPPFLAGS/LDFLAGS, PKG_CONFIG_PATH and -- the one that actually bites -- the ISA
 # wrappers ahead of $(STACK)/bin are all what a recipe would see.  Its header

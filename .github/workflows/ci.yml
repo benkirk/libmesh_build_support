@@ -40,7 +40,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # Superseded pushes to a PR branch are cancelled; main is not, because the
+  # Superseded pushes to a PR branch are canceled; main is not, because the
   # tarball published from a main build is the one people go looking for.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -60,7 +60,7 @@ jobs:
   # five (the glibc floor and a current distro -- what changes between profiles
   # is what gets compiled, not how it relocates, and ci.yml's default legs
   # already sweep the distro matrix), and they are experimental, so a red
-  # leg reports through the sidecar and the summarise job instead of blocking a
+  # leg reports through the sidecar and the summarize job instead of blocking a
   # PR that has nothing to do with it.  For bleeding both are temporary: when it
   # has been green for a few weeks, drop 'experimental' and give it the full
   # verify set.  'master' tracks unreleased code and stays experimental.
