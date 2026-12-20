@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# The libMesh development loop: build and test a libMesh worktree in the
+# builder container, against the stack's dependencies.
+#
+#   dev/libmesh [options] VERB [ARGS]
+#
+#   deps        build the dependencies once: conda env and PETSc, no libMesh
+#   tools       build the pinned dev tools once: CppUnit and upstream's autotools
+#   bootstrap   regenerate configure and Makefile.in after a Makefile.am change
+#   configure   configure the worktree for this configuration
+#   build       compile
+#   test [RE]   build and run the unit tests, all or those matching RE
+#   check       'make check': every unit test and example; writes a result list
+#   results     print the result list of the last check
+#   examples D  run the named examples, keeping output and best time
+#   compare N   compare kept example output and times with build tree N
+#   shell       an interactive shell in the same container
+#
+# Options:
+#   -k KEY       the worktree of a stack key (dev/stack); or
+#   -C DIR       any libMesh worktree.  Default: $LIBMESH_SRC
+#   -c CONFIG    replicated (default) or parmesh
+#   -m METHODS   default "devel"; any of opt devel dbg, quoted
+#   -n NP        MPI ranks for test and check; default 1
+#
+# Build trees live in the compose project's build-root volume, one per
+# worktree and configuration, so two worktrees never share objects.  Every
+# verb that compiles or runs takes the laptop slot first (dev/lib.sh).
+set -euo pipefail
+# shellcheck source=dev/lib.sh
+. "$(dirname "$0")/lib.sh"
+
+src="${LIBMESH_SRC:-}"; config=replicated; methods=devel; np=1
+while getopts "k:C:c:m:n:h" o; do
+  case "${o}" in
+    k) src="$(worktree_of "$(stack_field "${OPTARG}" 3)")" ;;
+    C) src="$(cd "${OPTARG}" && pwd)" ;;
+    c) config="${OPTARG}" ;;
+    m) methods="${OPTARG}" ;;
+    n) np="${OPTARG}" ;;
+    h) sed -n '2,28p' "$0"; exit 0 ;;
+    *) sed -n '2,28p' "$0" >&2; exit 64 ;;
+  esac
+done
+shift $((OPTIND - 1))
+verb="${1:-}"; [ -n "${verb}" ] || { sed -n '2,28p' "$0" >&2; exit 64; }
+shift
+
+compose () {
+  ( cd "${REPO_ROOT}/docker" && PROFILE="${PROFILE:-master}" LIBMESH_SRC="${src:-/var/empty}" \
+      docker compose -f compose.yaml ${LIBMESH_DEV_COMPOSE_EXTRA:+-f "${LIBMESH_DEV_COMPOSE_EXTRA}"} \
+        -p "${LIBMESH_DEV_PROJECT}" "$@" )
+}
+in_container () {  # WHAT-FOR-THE-SLOT  COMMAND...
+  local what="$1"; shift
+  trap slot_free EXIT
+  slot_take "${what}"
+  compose run --rm \
+    -e LIBMESH_DEV_NAME="${name:-none}" -e LIBMESH_DEV_CONFIG="${config}" \
+    -e LIBMESH_DEV_METHODS="${methods}" -e LIBMESH_DEV_NP="${np}" \
+    -e LIBMESH_DEV_EXTRA="${LIBMESH_DEV_EXTRA:-}" -e LIBMESH_DEV_TAIL="${LIBMESH_DEV_TAIL:-}" \
+    libmesh-dev "$@"
+}
+
+case "${verb}" in
+  deps)
+    # PETSc's stamp, not 'build': the point is a root with no libMesh in it.
+    in_container "libmesh deps" make conda wrappers petsc ;;
+  shell)
+    compose run --rm libmesh-dev make shell ;;
+  tools)
+    name=tools in_container "libmesh dev tools" make libmesh-dev DEV_ARGS=tools ;;
+  bootstrap|configure|build|test|check|results|examples|compare)
+    [ -n "${src}" ] || die "no worktree: give -k KEY, -C DIR, or set LIBMESH_SRC"
+    [ -f "${src}/configure.ac" ] || die "${src} is not a libMesh source tree"
+    name="$(basename "${src}")"
+    in_container "libmesh ${verb} ${name}/${config}" \
+      make libmesh-dev DEV_ARGS="${verb} $*" ;;
+  *) sed -n '2,28p' "$0" >&2; exit 64 ;;
+esac

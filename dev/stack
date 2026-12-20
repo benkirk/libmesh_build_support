@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# The stack of structured-mesh branches: which issue each one implements, and
+# which branch it is based on.  The table is dev/stack.tsv.
+#
+#   dev/stack status           the ten keys, their branches, bases and state
+#   dev/stack start KEY        create the branch and its worktree on its base
+#   dev/stack path KEY         print the worktree directory
+#   dev/stack restack [KEY]    rebase each branch from KEY up onto its base
+#   dev/stack init             create the exchange directory
+#
+# Nothing here pushes.  A worktree is ${LIBMESH_WORKTREES}/<branch>, made from
+# the main checkout ${LIBMESH_CHECKOUT}; the fork is the remote ${LIBMESH_REMOTE}.
+set -euo pipefail
+# shellcheck source=dev/lib.sh
+. "$(dirname "$0")/lib.sh"
+
+g () { git -C "${LIBMESH_CHECKOUT}" "$@"; }
+have_branch () { g show-ref --verify --quiet "refs/heads/$1"; }
+# A base is the local branch if there is one, else the fork's.
+base_ref () {
+  if have_branch "$1"; then printf '%s\n' "$1"
+  elif g show-ref --verify --quiet "refs/remotes/${LIBMESH_REMOTE}/$1"; then
+    printf '%s/%s\n' "${LIBMESH_REMOTE}" "$1"
+  else return 1; fi
+}
+
+case "${1:-status}" in
+  status)
+    [ -d "${LIBMESH_CHECKOUT}/.git" ] || die "no libMesh checkout at ${LIBMESH_CHECKOUT}"
+    printf '%-4s %-6s %-34s %-34s %s\n' key issue branch base state
+    stack_rows | while IFS=$'\t' read -r key issue branch base; do
+      if have_branch "${branch}"; then
+        b="$(base_ref "${base}" 2>/dev/null || true)"
+        if [ -n "${b}" ]; then
+          state="$(g rev-list --count "${b}..${branch}") ahead, $(g rev-list --count "${branch}..${b}") behind base"
+        else state="branch exists; base missing"; fi
+        [ -d "$(worktree_of "${branch}")" ] || state="${state}; no worktree"
+      else state="not started"; fi
+      printf '%-4s #%-5s %-34s %-34s %s\n' "${key}" "${issue}" "${branch}" "${base}" "${state}"
+    done ;;
+
+  start)
+    key="${2:?usage: dev/stack start KEY}"
+    branch="$(stack_field "${key}" 3)"; base="$(stack_field "${key}" 4)"
+    wt="$(worktree_of "${branch}")"
+    [ ! -e "${wt}" ] || die "${wt} already exists"
+    g fetch --quiet "${LIBMESH_REMOTE}"
+    b="$(base_ref "${base}")" || die "base '${base}' does not exist yet: start its key first"
+    mkdir -p "${LIBMESH_WORKTREES}"
+    if have_branch "${branch}"; then g worktree add "${wt}" "${branch}"
+    else g worktree add -b "${branch}" "${wt}" "${b}"; fi
+    # What 'restack' rebases from.
+    g config "branch.${branch}.stackbase" "$(g rev-parse "${b}")"
+    if [ "${3:-}" != --no-submodules ]; then
+      echo "checking out the contrib submodules (configure needs them)"
+      git -C "${wt}" submodule update --init --quiet
+    fi
+    echo "started ${key}: branch ${branch} on ${b}"
+    echo "  worktree ${wt}"
+    echo "  issue    gh issue view $(stack_field "${key}" 2) -R ${LIBMESH_REPO}" ;;
+
+  path)
+    worktree_of "$(stack_field "${2:?usage: dev/stack path KEY}" 3)" ;;
+
+  restack)
+    from="${2:-A1}"; stack_field "${from}" 1 >/dev/null; go=0
+    while IFS=$'\t' read -r key _ branch base; do
+      [ "$(echo "${key}" | tr "[:lower:]" "[:upper:]")" = "$(echo "${from}" | tr "[:lower:]" "[:upper:]")" ] && go=1
+      [ "${go}" = 1 ] || continue
+      have_branch "${branch}" || continue
+      wt="$(worktree_of "${branch}")"
+      [ -d "${wt}" ] || die "${branch} has no worktree at ${wt}"
+      [ -z "$(git -C "${wt}" status --porcelain --untracked-files=no)" ] \
+        || die "${wt} has uncommitted changes; commit them first"
+      b="$(base_ref "${base}")" || die "base '${base}' is missing"
+      new="$(g rev-parse "${b}")"
+      old="$(g config --get "branch.${branch}.stackbase" || g merge-base "${branch}" "${b}")"
+      if [ "${old}" = "${new}" ]; then echo "${key}: up to date on ${base}"; continue; fi
+      echo "${key}: rebasing ${branch} onto ${base}"
+      git -C "${wt}" rebase --onto "${new}" "${old}" "${branch}" || {
+        echo "${key}: conflict.  Resolve in ${wt}, 'git rebase --continue', then" >&2
+        echo "  git -C ${LIBMESH_CHECKOUT} config branch.${branch}.stackbase ${new}" >&2
+        echo "  dev/stack restack ${key}" >&2; exit 1; }
+      g config "branch.${branch}.stackbase" "${new}"
+    done < <(stack_rows)
+    echo "restacked; nothing was pushed" ;;
+
+  init)
+    mkdir -p "${LIBMESH_RUNS}"/{requests,results,state}
+    for f in README.md LEDGER.md; do
+      [ -e "${LIBMESH_RUNS}/${f}" ] || cp "${DEV_DIR}/exchange/${f}" "${LIBMESH_RUNS}/${f}"
+    done
+    [ -e "${LIBMESH_RUNS}/local.conf" ] || cp "${DEV_DIR}/exchange/local.conf.example" "${LIBMESH_RUNS}/local.conf"
+    for r in orchestrator reviewer experiments; do
+      [ -e "${LIBMESH_RUNS}/state/${r}.md" ] || printf '# %s: now\n\nNothing in progress.\n' "${r}" > "${LIBMESH_RUNS}/state/${r}.md"
+    done
+    echo "exchange directory ready: ${LIBMESH_RUNS}" ;;
+
+  -h|--help|help) sed -n '2,12p' "$0" ;;
+  *) sed -n '2,12p' "$0" >&2; exit 64 ;;
+esac
