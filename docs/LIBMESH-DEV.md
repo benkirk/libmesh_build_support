@@ -45,7 +45,8 @@ dev/libmesh -k A1 -n 4 test CartesianMesh
 - `-c parmesh` selects `--enable-parmesh`; `-m "opt devel dbg"` the methods.
   The default is `replicated`, `devel`.
 - Each worktree and configuration has its own build tree in the build-root
-  volume. Nothing is installed into the stack.
+  volume. Nothing is installed into the stack. `configure` leaves a tree
+  alone that is already configured the same way; `configure --force` redoes it.
 - After adding a source file, a test or an example: run libMesh's
   `rebuild_*.sh` scripts, then `dev/libmesh -k A1 bootstrap`, then
   `configure` again. `git status` in the worktree then shows only the lists
@@ -82,11 +83,13 @@ dev/gate -k A1                 # all three parts, replicated/devel
    which may only gain lines. A change to an existing test or example fails.
 2. **Prose** (`.github/scripts/check_prose.py --added-lines`). The rules this
    repository holds itself to, applied to what the branch adds.
-3. **`make check`**, as a list of results read from automake's `.trs` files.
-   The gate fails on a test that passes in the baseline and fails or is
-   missing now, and on a new test that does not pass. A test that fails in
-   the baseline too is reported and does not fail: the rule is no new
-   failures.
+3. **`make check`**, as a list of results, one line per test. libMesh uses
+   automake's serial test driver, so the check programs are compiled in
+   parallel and the tests then run serially; each result is read from the
+   log with the directory it ran in. The gate fails on a test that passes in
+   the baseline and fails or is missing now, and on a new test that does not
+   pass. A test that fails in the baseline too is reported and does not
+   fail: the rule is no new failures.
 
 The report is printed and kept in the exchange directory. `test/gate-check.sh`
 proves each rule on a synthetic repository, and runs in `checks.yml`.

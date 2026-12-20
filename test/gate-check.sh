@@ -151,4 +151,31 @@ expect 1 '^GATE: FAIL' "dev/gate exits non-zero on a prose failure" -- D -k A1 -
 ls "${T}/runs/results"/gate-A1-*.md >/dev/null || fail "dev/gate kept no report"
 pass "dev/gate keeps its report in the exchange directory"
 
+#--- the result list read from a serial 'make check' log ------------------------
+# libMesh's tests all report as "run.sh" or "run_unit_tests.sh"; the directory
+# is what tells them apart, and it comes from make's own lines.
+export BDIR=/b
+eval "$(sed -n '/^parse_check_log () {/,/^}/p' "${TOP}/dev/in-container.sh")"
+got="$(parse_check_log <<'LOG'
+make: Entering directory '/b'
+make[1]: Entering directory '/b/contrib/timpi/test'
+PASS: run_unit_tests.sh
+make[1]: Leaving directory '/b/contrib/timpi/test'
+make[1]: Entering directory '/b/tests'
+make[2]: Entering directory '/b/tests'
+FAIL: run_unit_tests.sh
+make[2]: Leaving directory '/b/tests'
+make[1]: Leaving directory '/b/tests'
+make[1]: Entering directory '/b/examples/introduction/introduction_ex1'
+ PASS: indented output of the example itself is not a result
+PASS: run.sh
+make[1]: Leaving directory '/b/examples/introduction/introduction_ex1'
+SKIP: top.sh
+make: Leaving directory '/b'
+LOG
+)"
+want="$(printf 'PASS\tcontrib/timpi/test/run_unit_tests.sh\nPASS\texamples/introduction/introduction_ex1/run.sh\nFAIL\ttests/run_unit_tests.sh\nSKIP\ttop.sh')"
+[ "${got}" = "${want}" ] || { printf 'got:\n%s\nwant:\n%s\n' "${got}" "${want}" >&2; fail "results are attributed to their directories"; }
+pass "a check log becomes one result per test, named by its directory"
+
 echo "gate-check: all cases passed"

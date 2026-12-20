@@ -74,6 +74,8 @@ case "${verb}" in
     [ -n "${src}" ] || die "no worktree: give -k KEY, -C DIR, or set LIBMESH_SRC"
     [ -f "${src}/configure.ac" ] || die "${src} is not a libMesh source tree"
     name="$(basename "${src}")"
+    # Printing a stored list is not a job: no slot.
+    [ "${verb}" != results ] || SLOT_SKIP=1
     in_container "libmesh ${verb} ${name}/${config}" \
       make libmesh-dev DEV_ARGS="${verb} $*" ;;
   *) sed -n '2,28p' "$0" >&2; exit 64 ;;
