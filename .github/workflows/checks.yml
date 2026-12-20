@@ -130,6 +130,12 @@ jobs:
       - name: Compatibility gate rules
         run: bash test/gate-check.sh
 
+      # What dev/team would start, for each kind of seed, with gh stubbed: the
+      # names, models and effort levels of its table, and who is handed what.
+      # A dry run; no session starts.
+      - name: Team launcher dry run
+        run: bash test/team-check.sh
+
       # The two files that decide what CI runs against.  bases.sh is the one
       # place the image list is read from, so if it stops emitting valid JSON
       # the stack.yml matrix fails to expand -- which shows up as a confusing
