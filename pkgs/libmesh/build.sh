@@ -125,9 +125,10 @@ _libmesh_exit () { local rc=$?; save_libmesh_diagnostics; _record_source_install
 trap _libmesh_exit EXIT
 
 # The option list, and every reason behind an entry in it, is in
-# configure-args.sh, which dev/in-container.sh shares.
+# configure-args.sh, which dev/in-container.sh shares.  By TOPDIR: PKG_DIR is
+# relative to it, and this script has changed directory since it started.
 # shellcheck source=pkgs/libmesh/configure-args.sh
-. "${PKG_DIR}configure-args.sh"
+. "${TOPDIR}/pkgs/libmesh/configure-args.sh"
 libmesh_configure "${src}" "${STACK}" opt \
     --disable-dependency-tracking \
     --enable-blocked-storage
