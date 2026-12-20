@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Start the three role sessions of the structured-mesh work, from a clean slate
+# or after a reboot: one tmux session, one window per role, Remote Control on.
+#
+#   dev/team up [SEED]      start every role that is not running
+#   dev/team status         which roles are running
+#   dev/team attach         watch them (tmux)
+#   dev/team down           stop all three
+#   dev/team restart ROLE   stop and start one role
+#   dev/team --dry-run up [SEED]   print what would run, start nothing
+#
+# SEED gets the ball rolling.  A number is looked up on the libMesh fork: an
+# issue goes to the orchestrator, a pull request to the orchestrator and the
+# reviewer.  A path is a handoff document for the orchestrator.  With no SEED
+# every role resumes from its state in the exchange directory.
+#
+# Names, models and effort levels come from the table below.  Override a cell
+# with LIBMESH_TEAM_<ROLE>_MODEL or LIBMESH_TEAM_<ROLE>_EFFORT, in the
+# environment or in dev/team.conf (not tracked).  LIBMESH_TEAM_PERMISSION_MODE
+# sets one permission mode for all three; unset, each uses your default.  Keep
+# them the same: sessions in different modes hold each other's messages.
+set -u
+# shellcheck source=dev/lib.sh
+. "$(dirname "$0")/lib.sh"
+# shellcheck disable=SC1091
+[ -r "${DEV_DIR}/team.conf" ] && . "${DEV_DIR}/team.conf"
+
+SESSION=libmesh-team
+ROLES="orchestrator reviewer experiments"
+# The reviewer runs on a different model from the orchestrator, so that its
+# reading is not anchored on the author's.  Aliases, so each names the current
+# release.
+#   role          model    effort
+defaults () {
+  case "$1" in
+    orchestrator) echo "fable high" ;;
+    reviewer)     echo "opus high" ;;
+    experiments)  echo "sonnet medium" ;;
+  esac
+}
+setting () {  # ROLE MODEL|EFFORT
+  local var d
+  var="LIBMESH_TEAM_$(echo "$1" | tr '[:lower:]' '[:upper:]')_$2"
+  # shellcheck disable=SC2046
+  set -- "$2" $(defaults "$1")
+  case "$1" in MODEL) d="$2" ;; *) d="$3" ;; esac
+  printf '%s\n' "${!var:-${d}}"
+}
+name_of () { echo "libmesh $1"; }
+is_role () { case " ${ROLES} " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+dry=0
+[ "${1:-}" = --dry-run ] && { dry=1; shift; }
+
+# What kind of thing SEED is: "issue N", "pr N", "file PATH", or nothing.
+classify () {
+  local seed="$1" n
+  [ -n "${seed}" ] || return 0
+  n="${seed#\#}"
+  case "${n}" in
+    ''|*[!0-9]*)
+      [ -f "${seed}" ] || die "'${seed}' is neither a number nor an existing file"
+      echo "file $(cd "$(dirname "${seed}")" && pwd)/$(basename "${seed}")" ;;
+    *)
+      if gh pr view "${n}" -R "${LIBMESH_REPO}" --json number >/dev/null 2>&1; then echo "pr ${n}"
+      elif gh issue view "${n}" -R "${LIBMESH_REPO}" --json number >/dev/null 2>&1; then echo "issue ${n}"
+      else die "no issue or pull request ${n} in ${LIBMESH_REPO}"; fi ;;
+  esac
+}
+
+kickoff () {  # ROLE KIND VALUE
+  local role="$1" kind="${2:-}" value="${3:-}" as
+  case "${role}" in
+    orchestrator) as="the orchestrator" ;;
+    reviewer)     as="the reviewer" ;;
+    experiments)  as="the experiments role" ;;
+  esac
+  echo "You are working as ${as} for the structured-mesh work in libMesh."
+  echo "Load the libmesh-${role} skill and follow it: read what it lists first,"
+  echo "in order, then resume from your now file in the exchange directory"
+  echo "(${LIBMESH_RUNS})."
+  echo
+  case "${role}:${kind}" in
+    orchestrator:issue)
+      echo "Start from issue ${value} of ${LIBMESH_REPO}: find its stack key with"
+      echo "dev/stack status, and begin or continue that key." ;;
+    orchestrator:pr)
+      echo "Start from pull request ${value} of ${LIBMESH_REPO}: it is the work in"
+      echo "hand. See where it stands and what it is waiting on." ;;
+    orchestrator:file)
+      echo "Start from the handoff document ${value}: read it before anything"
+      echo "else in this list, then carry on from where it stops." ;;
+    reviewer:pr)
+      echo "Review pull request ${value} of ${LIBMESH_REPO}." ;;
+    *)
+      echo "Nothing new was handed to you at start-up. Report where things stand"
+      echo "and what you are waiting on, then wait for a request." ;;
+  esac
+}
+
+command_for () {  # ROLE KICKOFF-FILE
+  local role="$1" n
+  n="$(name_of "${role}")"
+  printf 'claude --name %q --remote-control %q --model %q --effort %q' \
+    "${n}" "${n}" "$(setting "${role}" MODEL)" "$(setting "${role}" EFFORT)"
+  [ -z "${LIBMESH_TEAM_PERMISSION_MODE:-}" ] \
+    || printf ' --permission-mode %q' "${LIBMESH_TEAM_PERMISSION_MODE}"
+  printf ' "$(cat %q)"' "$2"
+}
+
+running () { tmux list-windows -t "${SESSION}" -F '#W' 2>/dev/null | grep -qx "$1"; }
+
+start_role () {  # ROLE KIND VALUE
+  local role="$1" file cmd
+  file="${LIBMESH_RUNS}/state/kickoff-${role}.md"
+  cmd="$(command_for "${role}" "${file}")"
+  if [ "${dry}" = 1 ]; then
+    printf '%s\n' "--- ${role}" "${cmd}"; kickoff "$@" | sed 's/^/    /'
+    return 0
+  fi
+  if running "${role}"; then echo "${role}: already running"; return 0; fi
+  mkdir -p "${LIBMESH_RUNS}/state"
+  kickoff "$@" > "${file}"
+  if tmux has-session -t "${SESSION}" 2>/dev/null; then
+    tmux new-window -d -t "${SESSION}" -n "${role}" -c "${REPO_ROOT}" "${cmd}"
+  else
+    tmux new-session -d -s "${SESSION}" -n "${role}" -c "${REPO_ROOT}" "${cmd}"
+  fi
+  echo "${role}: started as '$(name_of "${role}")' ($(setting "${role}" MODEL), $(setting "${role}" EFFORT))"
+}
+
+case "${1:-status}" in
+  up)
+    [ "${dry}" = 1 ] || command -v tmux >/dev/null || die "tmux is not installed"
+    seed="$(classify "${2:-}")" || exit 1
+    # shellcheck disable=SC2086
+    set -- ${seed}
+    kind="${1:-}"; value="${2:-}"
+    for r in ${ROLES}; do start_role "${r}" "${kind}" "${value}"; done
+    [ "${dry}" = 1 ] || echo "watch: dev/team attach" ;;
+  status)
+    for r in ${ROLES}; do
+      if running "${r}"; then s=running; else s=stopped; fi
+      printf '%-13s %-8s %s\n' "${r}" "${s}" "$(name_of "${r}")"
+    done ;;
+  attach) exec tmux attach -t "${SESSION}" ;;
+  down)
+    tmux kill-session -t "${SESSION}" 2>/dev/null
+    echo "stopped; every role's state is on disk in ${LIBMESH_RUNS}" ;;
+  restart)
+    is_role "${2:-}" || die "usage: dev/team restart orchestrator|reviewer|experiments"
+    tmux kill-window -t "${SESSION}:$2" 2>/dev/null
+    start_role "$2" "" "" ;;
+  -h|--help|help) sed -n '2,21p' "$0" ;;
+  *) sed -n '2,21p' "$0" >&2; exit 64 ;;
+esac

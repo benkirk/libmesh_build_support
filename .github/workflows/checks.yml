@@ -130,6 +130,28 @@ jobs:
       - name: Compatibility gate rules
         run: bash test/gate-check.sh
 
+      # ci.yml lists, twice, the paths whose changes start no stack build:
+      # once for pushes to main and once for pull requests.  A path in one and
+      # not the other would build on merge what the pull request never built,
+      # or the reverse.
+      - name: ci.yml ignores the same paths on push and on pull_request
+        run: |
+          lists="$(awk '/^  (push|pull_request):/ {k=$1} /^  workflow_dispatch:/ {k=""}
+                        k && /^      - / {print k, $0}' .github/workflows/ci.yml)"
+          push="$(grep '^push:' <<<"${lists}" | cut -d' ' -f2-)"
+          pr="$(grep '^pull_request:' <<<"${lists}" | cut -d' ' -f2-)"
+          [ -n "${push}" ] || { echo "::error::found no paths-ignore list in ci.yml"; exit 1; }
+          diff <(echo "${push}") <(echo "${pr}") \
+            || { echo "::error::ci.yml: the push and pull_request paths-ignore lists differ"; exit 1; }
+          grep -qF "'dev/**'" <<<"${push}" \
+            || { echo "::error::ci.yml no longer ignores dev/**: libMesh development would start stack builds"; exit 1; }
+
+      # What dev/team would start, for each kind of seed, with gh stubbed: the
+      # names, models and effort levels of its table, and who is handed what.
+      # A dry run; no session starts.
+      - name: Team launcher dry run
+        run: bash test/team-check.sh
+
       # The two files that decide what CI runs against.  bases.sh is the one
       # place the image list is read from, so if it stops emitting valid JSON
       # the stack.yml matrix fails to expand -- which shows up as a confusing
