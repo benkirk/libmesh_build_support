@@ -38,6 +38,7 @@ worktree_of () { printf '%s/%s\n' "${LIBMESH_WORKTREES}" "$1"; }  # BRANCH
 #                   SLOT_TOOL slot free --pid P
 # Without one, say so and carry on: a CI runner has nobody to collide with.
 slot_take () {  # WHAT
+  [ "${SLOT_SKIP:-0}" != 1 ] || return 0
   if [ -z "${SLOT_TOOL:-}" ]; then
     echo "dev: no SLOT_TOOL configured; not taking the laptop slot" >&2
     return 0

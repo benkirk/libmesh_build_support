@@ -148,15 +148,28 @@ need_configured () {
     echo "${BDIR} is not configured: run 'dev/libmesh configure' first." >&2; exit 1; }
 }
 
-# One line per test that automake ran: "<result>\t<path of the .trs, less .trs>".
-# The .trs files are the artifact; a summary line in a log is not.
+# One line per test: "<result>\t<directory under the build tree>/<test>".
+#
+# libMesh builds with automake's serial-tests option, so there is no .trs file
+# per test: the driver's own "PASS: run.sh" lines in the log are the record,
+# and the directory comes from the "Entering directory" lines around them.
+# That attribution holds only for a serial run, which is why 'check' runs the
+# tests without -j.  Reads the log on stdin; BDIR is the prefix to drop.
+parse_check_log () {
+  awk -v top="${BDIR}" '
+    /^make(\[[0-9]+\])?: Entering directory / {
+      d = $0; sub(/^[^\047`]*[\047`]/, "", d); sub(/\047$/, "", d); stack[++n] = d; next }
+    /^make(\[[0-9]+\])?: Leaving directory /  { if (n > 0) n--; next }
+    /^(PASS|FAIL|SKIP|XFAIL|XPASS|ERROR): / {
+      r = $1; sub(/:$/, "", r); t = $0; sub(/^[A-Z]+: /, "", t)
+      d = (n > 0) ? stack[n] : top
+      if (d == top) d = "."; else sub("^" top "/", "", d)
+      printf "%s\t%s/%s\n", r, d, t }' | sed 's|\t\./|\t|' | LC_ALL=C sort -t "$(printf '\t')" -k2 -u
+}
+
 results () {
-  [ -d "${BDIR}" ] || { echo "no build tree at ${BDIR}" >&2; exit 1; }
-  ( cd "${BDIR}"
-    find . -name '*.trs' -print | LC_ALL=C sort | while read -r t; do
-      r="$(sed -n 's/^:test-result: *//p' "${t}" | head -1)"
-      printf '%s\t%s\n' "${r:-UNKNOWN}" "${t#./}"
-    done | sed 's/\.trs$//' )
+  [ -s "${BDIR}/results.tsv" ] || { echo "no result list at ${BDIR}/results.tsv: run check first" >&2; exit 1; }
+  cat "${BDIR}/results.tsv"
 }
 
 case "${verb}" in
@@ -192,6 +205,17 @@ case "${verb}" in
 
   configure)
     enter_build
+    # A tree configured the same way from the same 'configure' script is left
+    # alone: configuring again rewrites libmesh_config.h and recompiles the
+    # whole library.  'configure --force' configures regardless.
+    sig="${CONFIG}|${METHODS}|${LIBMESH_DEV_EXTRA:-}"
+    if [ "${1:-}" != --force ] && [ -f config.status ] && [ -f Makefile ] \
+       && [ config.status -nt "${SRC}/configure" ] \
+       && [ "$(cat .dev-configure-sig 2>/dev/null)" = "${sig}" ]; then
+      log "already configured (${sig}); 'configure --force' to redo"
+      exit 0
+    fi
+    rm -f .dev-configure-sig
     log "configuring ${NAME}/${CONFIG}, methods '${METHODS}', in ${BDIR}"
     # shellcheck source=pkgs/libmesh/configure-args.sh
     . "${TOPDIR}/pkgs/libmesh/configure-args.sh"
@@ -210,6 +234,7 @@ case "${verb}" in
       grep -q '^#define LIBMESH_ENABLE_PARMESH' include/libmesh_config.h \
         || { echo "asked for parmesh, but LIBMESH_ENABLE_PARMESH is not set" >&2; exit 1; }
     fi
+    printf '%s\n' "${sig}" > .dev-configure-sig
     log "configured"
     ;;
 
@@ -237,16 +262,23 @@ case "${verb}" in
 
   check)
     enter_build; need_configured
-    find . -name '*.trs' -delete
     launcher=""; [ "${NP}" -gt 1 ] && launcher="mpiexec -n ${NP}"
-    rc=0
-    # -k: one failing example must not hide the rest; the result list decides.
+    # First compile everything 'check' needs, in parallel, running nothing.
     # shellcheck disable=SC2086
-    make ${MAKE_J_L} -k check LIBMESH_RUN="${launcher}" > check.out 2>&1 || rc=$?
-    results > results.tsv
+    make ${MAKE_J_L} -k check TESTS= > check-build.out 2>&1 \
+      || log "building the check programs reported errors (check-build.out); their tests will fail below"
+    # Then run the tests serially, so each result line sits inside its
+    # directory in the log.  -k: one failure must not hide the rest.
+    rc=0
+    make -k check LIBMESH_RUN="${launcher}" > check.out 2>&1 || rc=$?
+    parse_check_log < check.out > results.tsv
     awk -F'\t' '{n[$1]++} END {for (r in n) printf "  %-8s %d\n", r, n[r]}' results.tsv
     log "make check exit ${rc}; result list in ${BDIR}/results.tsv"
-    [ -s results.tsv ] || { echo "make check produced no results:" >&2; tail -40 check.out >&2; exit 1; }
+    # The list must hold libMesh's own unit tests and its examples; a list of
+    # the bundled libraries' tests alone means the run stopped early.
+    grep -q "$(printf '\t')tests/run_unit_tests.sh\$" results.tsv \
+      && grep -q "$(printf '\t')examples/.*/run.sh\$" results.tsv \
+      || { echo "the result list lacks libMesh's unit tests or examples:" >&2; tail -40 check.out >&2; exit 1; }
     ;;
 
   results) results ;;
