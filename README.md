@@ -125,6 +125,8 @@ Everything else: `make print-config`.
   was found by measurement.
 - [`docs/EXTENDING.md`](docs/EXTENDING.md) — adding your own packages to `site/`.
 - [`docs/CI.md`](docs/CI.md) — the workflows, the matrix, and how to read a run.
+- [`docs/LIBMESH-DEV.md`](docs/LIBMESH-DEV.md) — developing libMesh itself against the
+  stack: the edit-compile-test loop in `dev/`, and the compatibility gate.
 - [`ARCHIVE.md`](ARCHIVE.md) — the retired all-static generation.
 - `docs/plans/` holds work not yet done; `docs/plans/implemented/` holds finished
   plans and the sprint history, kept for their reasoning, not as current docs.
