@@ -72,6 +72,14 @@ jobs:
       - name: Markdown links resolve
         run: python3 .github/scripts/check-md-links.py
 
+      # American spelling, no changelog phrasing, and line budgets, in prose
+      # only: markdown, comments and docstrings.  The self-test runs first so
+      # that "0 findings" cannot mean "the rules matched nothing".
+      - name: Prose rules
+        run: |
+          python3 .github/scripts/check_prose.py --self-test
+          python3 .github/scripts/check_prose.py
+
       # The one real test that needs no build.  It exists because the x86
       # instruction patterns cannot be exercised on an aarch64 developer
       # machine: without it, "0 objects above baseline" and "the regexes never
