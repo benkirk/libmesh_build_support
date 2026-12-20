@@ -154,9 +154,13 @@ need_configured () {
 # per test: the driver's own "PASS: run.sh" lines in the log are the record,
 # and the directory comes from the "Entering directory" lines around them.
 # That attribution holds only for a serial run, which is why 'check' runs the
-# tests without -j.  Reads the log on stdin; BDIR is the prefix to drop.
+# tests without -j.  Reads the log on stdin and drops the build directory's
+# prefix: its physical path, because that is what make prints when BDIR is
+# reached through a symlink.
 parse_check_log () {
-  awk -v top="${BDIR}" '
+  local top
+  top="$(cd "${BDIR}" 2>/dev/null && pwd -P || echo "${BDIR}")"
+  awk -v top="${top}" '
     /^make(\[[0-9]+\])?: Entering directory / {
       d = $0; sub(/^[^\047`]*[\047`]/, "", d); sub(/\047$/, "", d); stack[++n] = d; next }
     /^make(\[[0-9]+\])?: Leaving directory /  { if (n > 0) n--; next }
