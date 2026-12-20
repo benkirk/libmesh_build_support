@@ -140,14 +140,14 @@ jobs:
       - name: Resolve the commits
         id: sha
         env:
-          BASE: ${{ inputs.base }}
+          BASE_REF: ${{ inputs.base }}
           RECORD: ${{ inputs.record_baseline }}
         run: |
-          head="$(git -C libmesh-src rev-parse HEAD)"
-          if [ "${RECORD}" = true ]; then base="${head}"
-          else base="$(git -C libmesh-src rev-parse "origin/${BASE}")"; fi
-          echo "head=${head}" >> "${GITHUB_OUTPUT}"
-          echo "base=${base}" >> "${GITHUB_OUTPUT}"
+          head_sha="$(git -C libmesh-src rev-parse HEAD)"
+          if [ "${RECORD}" = true ]; then base_sha="${head_sha}"
+          else base_sha="$(git -C libmesh-src rev-parse "origin/${BASE_REF}")"; fi
+          echo "head=${head_sha}" >> "${GITHUB_OUTPUT}"
+          echo "base=${base_sha}" >> "${GITHUB_OUTPUT}"
 
       # Restored by exact key: the baseline of this base commit, for this cell.
       # A cache entry unused for a week is evicted; then record it again.
