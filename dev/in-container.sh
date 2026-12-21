@@ -316,7 +316,11 @@ case "${verb}" in
         t="$(awk -v a="${t0}" -v b="$(date +%s.%N)" 'BEGIN {printf "%.2f", b - a}')"
         if [ -z "${best}" ] || awk -v t="${t}" -v b="${best}" 'BEGIN {exit !(t < b)}'; then best="${t}"; fi
       done
-      cat "examples/${d}"/*.log > "${out}/$(echo "${d}" | tr / _).log"
+      # libMesh's tests are serial-tests: the output is make's own, with no
+      # per-test log.  Keep the last run's, without make's lines and with
+      # this build directory's name taken out, so two trees can be compared.
+      grep -v -E '^make(\[[0-9]+\])?: ' "${out}/make.out" \
+        | sed -e "s|$(pwd -P)|BUILD|g" -e "s|${BDIR}|BUILD|g" > "${out}/$(echo "${d}" | tr / _).log"
       printf '%s\t%s\n' "${d}" "${best}" >> "${out}/times.tsv"
       log "example ${d}: best of ${LIBMESH_DEV_REPEAT:-3} is ${best}s"
     done
@@ -330,9 +334,12 @@ case "${verb}" in
     mine="${BDIR}/compare"
     [ -s "${other}/times.tsv" ] && [ -s "${mine}/times.tsv" ] \
       || { echo "run 'examples' on both builds first (${other}, ${mine})" >&2; exit 1; }
+    # What a run prints that is not its result: when a file was compiled, and
+    # the performance log and its header box, whose lines all start with '|'
+    # or a rule of dashes.
     norm () {
-      sed -e '/^ *-\{20,\}/,/^ *-\{20,\}$/{/Performance\|Alive\|Active\|TOTAL\|Event\|^ *|/d;}' "$1" \
-        | grep -viE 'time|seconds|elapsed|^\| *(Date|Num Processors|OS|HostName|Compiled|Configured)|^(PASS|XFAIL|SKIP)|test-result|\.trs|^=+$' || true
+      sed -e 's/, compiled [A-Z][a-z]* [ 0-9]* at [0-9:]*//' "$1" \
+        | grep -vE '^ *\||^ *-{20,}|^(PASS|XFAIL|SKIP): |^=+$' || true
     }
     bad=0
     printf '%-44s %9s %9s %7s  %s\n' example base head ratio output
@@ -340,7 +347,8 @@ case "${verb}" in
       b="$(awk -F'\t' -v d="${d}" '$1==d {print $2}' "${other}/times.tsv")"
       [ -n "${b}" ] || { printf '%-44s %9s %9s %7s  %s\n' "${d}" - "${t}" - "not in base"; continue; }
       n="$(echo "${d}" | tr / _).log"
-      if diff -q <(norm "${other}/${n}") <(norm "${mine}/${n}") >/dev/null; then same=identical
+      # A string comparison: the container has no diff.
+      if [ "$(norm "${other}/${n}")" = "$(norm "${mine}/${n}")" ]; then same=identical
       else same=DIFFERS; bad=1; fi
       printf '%-44s %9s %9s %7.2f  %s\n' "${d}" "${b}" "${t}" "$(awk -v t="${t}" -v b="${b}" 'BEGIN {print (b > 0) ? t / b : 0}')" "${same}"
     done < "${mine}/times.tsv"

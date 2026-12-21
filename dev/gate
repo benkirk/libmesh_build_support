@@ -48,12 +48,18 @@ check_into () {  # WORKTREE OUTFILE
 
 if [ "${baseline}" = 1 ]; then
   wt="$(worktree_of "${LIBMESH_INTEGRATION}")"
+  # The baseline is of the integration branch as it is on the remote, so an
+  # existing worktree follows it; one with local changes is left for a person.
+  git -C "${LIBMESH_CHECKOUT}" fetch --quiet "${LIBMESH_REMOTE}"
   if [ ! -d "${wt}" ]; then
-    git -C "${LIBMESH_CHECKOUT}" fetch --quiet "${LIBMESH_REMOTE}"
     mkdir -p "${LIBMESH_WORKTREES}"
     git -C "${LIBMESH_CHECKOUT}" worktree add --detach "${wt}" "${LIBMESH_REMOTE}/${LIBMESH_INTEGRATION}"
-    git -C "${wt}" submodule update --init --quiet
+  else
+    [ -z "$(git -C "${wt}" status --porcelain --untracked-files=no)" ] \
+      || die "${wt} has local changes; the baseline must be of ${LIBMESH_REMOTE}/${LIBMESH_INTEGRATION}"
+    git -C "${wt}" checkout --quiet --detach "${LIBMESH_REMOTE}/${LIBMESH_INTEGRATION}"
   fi
+  git -C "${wt}" submodule update --init --quiet
   mkdir -p "${bdir}"
   check_into "${wt}" "${bfile}.new"
   mv -f "${bfile}.new" "${bfile}"
