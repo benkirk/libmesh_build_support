@@ -14,7 +14,7 @@ Every tool is in `dev/` and prints its usage with `-h`.
 | `dev/libmesh` | the inner loop in the builder container |
 | `dev/gate` | the compatibility gate for one branch, one configuration |
 | `dev/compare` | example output and run time, branch against base |
-| `dev/team` | starts the three role sessions |
+| `dev/team` | starts the three role sessions; `dev/team tabs` shows them in Terminal.app |
 
 ## Once per machine
 

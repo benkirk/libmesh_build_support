@@ -58,6 +58,11 @@ has "$(section reviewer <<<"${out}")" '--model fable --effort high --permission-
 has "$(section experiments <<<"${out}")" '--model sonnet --effort low --permission-mode auto' "an effort override"
 pass "cells are overridable; one permission mode for all three"
 
+out="$(team tabs)"
+[ "$(grep -c '^--- ' <<<"${out}")" = 3 ] || fail "one tab per role"
+has "$(section reviewer <<<"${out}")" "tab 'libmesh reviewer': exec ${TOP}/dev/team view reviewer" "a tab attaches its role's view"
+pass "tabs: one Terminal tab per role, each attached to its own view"
+
 [ ! -e "${T}/runs" ] || fail "a dry run wrote to the exchange directory"
 pass "a dry run writes nothing"
 echo "team-check: all cases passed"

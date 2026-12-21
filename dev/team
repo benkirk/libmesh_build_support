@@ -5,6 +5,7 @@
 #   dev/team up [SEED]      start every role that is not running
 #   dev/team status         which roles are running
 #   dev/team attach         watch them (tmux)
+#   dev/team tabs           watch them in Terminal.app, one tab per role
 #   dev/team down           stop all three
 #   dev/team restart ROLE   stop and start one role
 #   dev/team --dry-run up [SEED]   print what would run, start nothing
@@ -19,13 +20,17 @@
 # environment or in dev/team.conf (not tracked).  LIBMESH_TEAM_PERMISSION_MODE
 # sets one permission mode for all three; unset, each uses your default.  Keep
 # them the same: sessions in different modes hold each other's messages.
+#
+# In a tab, the scroll wheel scrolls back and 'q' returns to the prompt;
+# hold Option to select text.  Closing a tab leaves its role running; '/exit'
+# in a tab stops that role.
 set -u
 # shellcheck source=dev/lib.sh
 . "$(dirname "$0")/lib.sh"
 # shellcheck disable=SC1091
 [ -r "${DEV_DIR}/team.conf" ] && . "${DEV_DIR}/team.conf"
 
-SESSION=libmesh-team
+SESSION="${LIBMESH_TEAM_SESSION:-libmesh-team}"
 ROLES="orchestrator reviewer experiments"
 # The reviewer runs on a different model from the orchestrator, so that its
 # reading is not anchored on the author's.  Aliases, so each names the current
@@ -110,6 +115,70 @@ command_for () {  # ROLE KICKOFF-FILE
 
 running () { tmux list-windows -t "${SESSION}" -F '#W' 2>/dev/null | grep -qx "$1"; }
 
+# A tab shows one role through its own tmux session, grouped with the team's:
+# the group shares the windows, and each member has its own current window,
+# so three tabs show three roles.  It goes away when its tab closes.
+view_of () { echo "${SESSION}-view-$1"; }
+
+# One Terminal.app tab per role, in a window of its own.  A tab can only be
+# opened with Command-T, which macOS allows once Terminal may control the
+# computer (System Settings, Privacy & Security, Accessibility).  A command is
+# only ever run in that window: Command-T goes to whichever window has focus,
+# so the new tab is used only if it appeared there; otherwise each remaining
+# role gets a window.
+open_tabs () {  # SELF SESSION ROLE...
+  osascript - "$@" <<'APPLESCRIPT'
+on run argv
+  set self to item 1 of argv
+  set sess to item 2 of argv
+  set roles to items 3 thru -1 of argv
+  set how to "tabs"
+  set wid to missing value
+  repeat with i from 1 to count of roles
+    set r to item i of roles
+    set cmd to "LIBMESH_TEAM_SESSION=" & quoted form of sess & " exec " & quoted form of self & " view " & r
+    set t to missing value
+    if wid is not missing value and how is "tabs" then
+      tell application "Terminal"
+        set nBefore to count of tabs of window id wid
+        set index of window id wid to 1
+        activate
+      end tell
+      delay 0.3
+      set why to "the new tab did not appear in the team's window"
+      try
+        tell application "System Events" to tell process "Terminal" to keystroke "t" using command down
+        delay 0.5
+        tell application "Terminal"
+          if (count of tabs of window id wid) = nBefore + 1 then
+            set t to do script cmd in last tab of window id wid
+          end if
+        end tell
+      on error msg
+        set why to msg
+      end try
+      if t is missing value then set how to "windows: " & why
+    end if
+    tell application "Terminal"
+      if t is missing value then
+        set t to do script cmd
+        if wid is missing value then
+          set tt to tty of t
+          repeat with w in windows
+            try
+              if (tty of tabs of w) contains tt then set wid to id of w
+            end try
+          end repeat
+        end if
+      end if
+      set custom title of t to "libmesh " & r
+    end tell
+  end repeat
+  return how
+end run
+APPLESCRIPT
+}
+
 start_role () {  # ROLE KIND VALUE
   local role="$1" file cmd
   file="${LIBMESH_RUNS}/state/kickoff-${role}.md"
@@ -137,20 +206,49 @@ case "${1:-status}" in
     set -- ${seed}
     kind="${1:-}"; value="${2:-}"
     for r in ${ROLES}; do start_role "${r}" "${kind}" "${value}"; done
-    [ "${dry}" = 1 ] || echo "watch: dev/team attach" ;;
+    [ "${dry}" = 1 ] || echo "watch: dev/team tabs (Terminal.app) or dev/team attach" ;;
   status)
     for r in ${ROLES}; do
       if running "${r}"; then s=running; else s=stopped; fi
       printf '%-13s %-8s %s\n' "${r}" "${s}" "$(name_of "${r}")"
     done ;;
   attach) exec tmux attach -t "${SESSION}" ;;
+  tabs)
+    self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+    if [ "${dry}" = 1 ]; then
+      for r in ${ROLES}; do printf '%s\n' "--- ${r}" "tab 'libmesh ${r}': exec ${self} view ${r}"; done
+      exit 0
+    fi
+    [ "$(uname)" = Darwin ] || die "tabs opens Terminal.app, which is macOS only: use dev/team attach"
+    for r in ${ROLES}; do running "${r}" || die "${r} is not running: dev/team up first"; done
+    # shellcheck disable=SC2086
+    how="$(open_tabs "${self}" "${SESSION}" ${ROLES})" || die "Terminal.app did not open the tabs"
+    if [ "${how}" != tabs ]; then
+      echo "opened one window per role (${how#windows: })."
+      echo "For tabs, allow Terminal under System Settings, Privacy & Security,"
+      echo "Accessibility; then close these windows and run dev/team tabs again."
+    else echo "opened one Terminal tab per role"; fi ;;
+  view)
+    is_role "${2:-}" || die "usage: dev/team view orchestrator|reviewer|experiments"
+    running "$2" || die "$2 is not running: dev/team up"
+    v="$(view_of "$2")"
+    if ! tmux has-session -t "${v}" 2>/dev/null; then
+      tmux new-session -d -t "${SESSION}" -s "${v}"
+      tmux set-option -t "${v}" status off \; set-option -t "${v}" mouse on \; \
+           select-window -t "${v}:$2"
+    fi
+    # Set once attached: a session that has never had a client is destroyed
+    # as soon as the option is on.
+    exec tmux attach -t "${v}" \; set-option -t "${v}" destroy-unattached on ;;
   down)
+    tmux list-sessions -F '#S' 2>/dev/null | grep -x "${SESSION}-view-.*" \
+      | while read -r v; do tmux kill-session -t "${v}"; done
     tmux kill-session -t "${SESSION}" 2>/dev/null
     echo "stopped; every role's state is on disk in ${LIBMESH_RUNS}" ;;
   restart)
     is_role "${2:-}" || die "usage: dev/team restart orchestrator|reviewer|experiments"
     tmux kill-window -t "${SESSION}:$2" 2>/dev/null
     start_role "$2" "" "" ;;
-  -h|--help|help) sed -n '2,21p' "$0" ;;
-  *) sed -n '2,21p' "$0" >&2; exit 64 ;;
+  -h|--help|help) sed -n '2,26p' "$0" ;;
+  *) sed -n '2,26p' "$0" >&2; exit 64 ;;
 esac
