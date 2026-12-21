@@ -218,12 +218,12 @@ jobs:
           python3 dev/gate_lib.py results baseline.tsv head.tsv | tee -a "${GITHUB_STEP_SUMMARY}"
           exit "${PIPESTATUS[0]}"
 
-      - name: Keep the result list and the tail of the log
+      - name: Keep the result list and the check log
         if: ${{ always() }}
         run: |
           mkdir -p out
           cp -f head.tsv baseline.tsv out/ 2>/dev/null || true
-          .github/scripts/libmesh-gate-run.sh log > out/check-tail.log 2>/dev/null || true
+          .github/scripts/libmesh-gate-run.sh log > out/check.out.gz 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

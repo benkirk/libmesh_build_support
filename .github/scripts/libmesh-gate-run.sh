@@ -29,6 +29,7 @@ run () {
 }
 
 case "${verb}" in
-  log) run bash -c 'tail -n 400 "${BUILD_ROOT}/libmesh-dev/build/gate/${LIBMESH_DEV_CONFIG}/check.out"' ;;
+  # The whole log, compressed: a failing test's output is rarely at the end.
+  log) run bash -c 'gzip -c "${BUILD_ROOT}/libmesh-dev/build/gate/${LIBMESH_DEV_CONFIG}/check.out"' ;;
   *)   run make libmesh-dev DEV_ARGS="${verb}" ;;
 esac
