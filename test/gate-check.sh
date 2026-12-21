@@ -178,4 +178,13 @@ want="$(printf 'PASS\tcontrib/timpi/test/run_unit_tests.sh\nPASS\texamples/intro
 [ "${got}" = "${want}" ] || { printf 'got:\n%s\nwant:\n%s\n' "${got}" "${want}" >&2; fail "results are attributed to their directories"; }
 pass "a check log becomes one result per test, named by its directory"
 
+# make prints physical paths, so a build directory behind a symlink must give
+# the same names.
+mkdir -p "${T}/real/b"; ln -s "${T}/real" "${T}/link"
+real="$(cd "${T}/real/b" && pwd -P)"
+export BDIR="${T}/link/b"
+got="$(printf "make[1]: Entering directory '%s/tests'\nPASS: run_unit_tests.sh\nmake[1]: Leaving directory '%s/tests'\n" "${real}" "${real}" | parse_check_log)"
+[ "${got}" = "$(printf 'PASS\ttests/run_unit_tests.sh')" ] || { printf 'got:\n%s\n' "${got}" >&2; fail "a symlinked build directory is dropped from the names"; }
+pass "a build directory behind a symlink gives the same names"
+
 echo "gate-check: all cases passed"

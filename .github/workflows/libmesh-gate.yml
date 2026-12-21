@@ -59,6 +59,7 @@ on:
 permissions:
   contents: read
   packages: read
+  actions: write   # to replace a recorded baseline in the Actions cache
 
 concurrency:
   group: libmesh-gate-${{ inputs.head }}-${{ inputs.record_baseline }}
@@ -123,6 +124,14 @@ jobs:
     env:
       TARGET_PLATFORM: ${{ matrix.target_platform }}
       PROFILE: master
+      # The configuration ci.yml publishes for this profile.  inputs-sha.sh
+      # hashes these into the image tag, so they must be the published values.
+      BASE_IMAGE: almalinux:9
+      BLAS_PROVIDER: openblas
+      MPI_FAMILY: mpich
+      HDF5_PARALLEL: 'no'
+      GLIBC_FLOOR: '2.28'
+      GCC_VERSION: '14'
       STAGE: devel
       CONFIG: ${{ matrix.config }}
       METHOD: ${{ matrix.method }}
@@ -153,7 +162,8 @@ jobs:
       # A cache entry unused for a week is evicted; then record it again.
       - name: Baseline of the base commit
         id: baseline
-        uses: actions/cache@v4
+        if: ${{ !inputs.record_baseline }}
+        uses: actions/cache/restore@v4
         with:
           path: baseline.tsv
           key: libmesh-gate-baseline-${{ env.CELL }}-${{ steps.sha.outputs.base }}
@@ -170,7 +180,7 @@ jobs:
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           eval "$(.github/scripts/inputs-sha.sh)"
-          ref="ghcr.io/${{ github.repository }}/devel:${TARGET_PLATFORM}-openblas-mpich-master-${SHA_BUILD}"
+          ref="ghcr.io/${{ github.repository }}/devel:${TARGET_PLATFORM}-${BLAS_PROVIDER}-${MPI_FAMILY}-${PROFILE}-${SHA_BUILD}"
           echo "image: ${ref}"
           docker pull "${ref}" || {
             echo "::error::${ref} is not published. The tag is the content hash of this commit's recipes, so it exists once the ci workflow has built PROFILE=master here."
@@ -200,9 +210,21 @@ jobs:
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY}"
 
+      # A cache key is written once, so recording again replaces the entry.
       - name: Record the baseline
         if: ${{ inputs.record_baseline }}
-        run: cp head.tsv baseline.tsv
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: libmesh-gate-baseline-${{ env.CELL }}-${{ steps.sha.outputs.base }}
+        run: |
+          cp head.tsv baseline.tsv
+          gh cache delete "${KEY}" --repo "${{ github.repository }}" || echo "no earlier baseline under ${KEY}"
+      - name: Store the baseline
+        if: ${{ inputs.record_baseline }}
+        uses: actions/cache/save@v4
+        with:
+          path: baseline.tsv
+          key: libmesh-gate-baseline-${{ env.CELL }}-${{ steps.sha.outputs.base }}
 
       - name: No new failures against the baseline
         if: ${{ !inputs.record_baseline }}
@@ -210,12 +232,12 @@ jobs:
           python3 dev/gate_lib.py results baseline.tsv head.tsv | tee -a "${GITHUB_STEP_SUMMARY}"
           exit "${PIPESTATUS[0]}"
 
-      - name: Keep the result list and the tail of the log
+      - name: Keep the result list and the check log
         if: ${{ always() }}
         run: |
           mkdir -p out
           cp -f head.tsv baseline.tsv out/ 2>/dev/null || true
-          .github/scripts/libmesh-gate-run.sh log > out/check-tail.log 2>/dev/null || true
+          .github/scripts/libmesh-gate-run.sh log > out/check.out.gz 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

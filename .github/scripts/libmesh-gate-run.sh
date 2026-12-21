@@ -25,10 +25,18 @@ run () {
       # Keep the build tree in the volume, at the path in-container.sh uses.
       mkdir -p /opt/libmesh-dev-volume
       [ -e "${BUILD_ROOT}/libmesh-dev" ] || ln -s /opt/libmesh-dev-volume "${BUILD_ROOT}/libmesh-dev"
+      # The image holds an installed libMesh, opt only, beside PETSc.  A test
+      # program finds PETSc by run path, so it would load that libmesh_opt
+      # and not the one under test.  Take it out of this container.
+      s="${BUILD_ROOT}/stack"
+      rm -rf "$s"/lib/libmesh_* "$s"/lib/libtimpi_* "$s"/lib/libmetaphysicl* \
+             "$s"/lib/pkgconfig/libmesh* "$s"/lib/pkgconfig/timpi* "$s"/lib/pkgconfig/metaphysicl* \
+             "$s"/include/libmesh "$s"/include/timpi "$s"/include/metaphysicl "$s"/bin/libmesh-config
       cd /src && "$@"' _ "$@"
 }
 
 case "${verb}" in
-  log) run bash -c 'tail -n 400 "${BUILD_ROOT}/libmesh-dev/build/gate/${LIBMESH_DEV_CONFIG}/check.out"' ;;
+  # The whole log, compressed: a failing test's output is rarely at the end.
+  log) run bash -c 'gzip -c "${BUILD_ROOT}/libmesh-dev/build/gate/${LIBMESH_DEV_CONFIG}/check.out"' ;;
   *)   run make libmesh-dev DEV_ARGS="${verb}" ;;
 esac

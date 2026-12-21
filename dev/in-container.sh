@@ -154,9 +154,13 @@ need_configured () {
 # per test: the driver's own "PASS: run.sh" lines in the log are the record,
 # and the directory comes from the "Entering directory" lines around them.
 # That attribution holds only for a serial run, which is why 'check' runs the
-# tests without -j.  Reads the log on stdin; BDIR is the prefix to drop.
+# tests without -j.  Reads the log on stdin and drops the build directory's
+# prefix: its physical path, because that is what make prints when BDIR is
+# reached through a symlink.
 parse_check_log () {
-  awk -v top="${BDIR}" '
+  local top
+  top="$(cd "${BDIR}" 2>/dev/null && pwd -P || echo "${BDIR}")"
+  awk -v top="${top}" '
     /^make(\[[0-9]+\])?: Entering directory / {
       d = $0; sub(/^[^\047`]*[\047`]/, "", d); sub(/\047$/, "", d); stack[++n] = d; next }
     /^make(\[[0-9]+\])?: Leaving directory /  { if (n > 0) n--; next }
@@ -267,6 +271,18 @@ case "${verb}" in
     # shellcheck disable=SC2086
     make ${MAKE_J_L} -k check TESTS= > check-build.out 2>&1 \
       || log "building the check programs reported errors (check-build.out); their tests will fail below"
+    # The programs must load the libMesh built here.  An installed libMesh in
+    # the stack sits on the same run path as PETSc and would be found first.
+    top="$(pwd -P)"
+    for m in ${METHODS}; do
+      [ -x "tests/unit_tests-${m}" ] || continue
+      where="$(./libtool --mode=execute ldd "tests/unit_tests-${m}" \
+               | awk -v l="libmesh_${m}.so" 'index($1, l) == 1 { print $3 }')"
+      case "${where}" in
+        "${top}"/*) ;;
+        *) echo "tests/unit_tests-${m} loads libMesh from '${where}', not from ${top}: remove the installed libMesh from ${STACK}" >&2; exit 1 ;;
+      esac
+    done
     # Then run the tests serially, so each result line sits inside its
     # directory in the log.  -k: one failure must not hide the rest.
     rc=0
