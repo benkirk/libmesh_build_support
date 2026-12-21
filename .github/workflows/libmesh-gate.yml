@@ -59,6 +59,7 @@ on:
 permissions:
   contents: read
   packages: read
+  actions: write   # to replace a recorded baseline in the Actions cache
 
 concurrency:
   group: libmesh-gate-${{ inputs.head }}-${{ inputs.record_baseline }}
@@ -161,7 +162,8 @@ jobs:
       # A cache entry unused for a week is evicted; then record it again.
       - name: Baseline of the base commit
         id: baseline
-        uses: actions/cache@v4
+        if: ${{ !inputs.record_baseline }}
+        uses: actions/cache/restore@v4
         with:
           path: baseline.tsv
           key: libmesh-gate-baseline-${{ env.CELL }}-${{ steps.sha.outputs.base }}
@@ -208,9 +210,21 @@ jobs:
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY}"
 
+      # A cache key is written once, so recording again replaces the entry.
       - name: Record the baseline
         if: ${{ inputs.record_baseline }}
-        run: cp head.tsv baseline.tsv
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: libmesh-gate-baseline-${{ env.CELL }}-${{ steps.sha.outputs.base }}
+        run: |
+          cp head.tsv baseline.tsv
+          gh cache delete "${KEY}" --repo "${{ github.repository }}" || echo "no earlier baseline under ${KEY}"
+      - name: Store the baseline
+        if: ${{ inputs.record_baseline }}
+        uses: actions/cache/save@v4
+        with:
+          path: baseline.tsv
+          key: libmesh-gate-baseline-${{ env.CELL }}-${{ steps.sha.outputs.base }}
 
       - name: No new failures against the baseline
         if: ${{ !inputs.record_baseline }}
