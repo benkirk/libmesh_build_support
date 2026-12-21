@@ -212,7 +212,7 @@ case "${verb}" in
     # A tree configured the same way from the same 'configure' script is left
     # alone: configuring again rewrites libmesh_config.h and recompiles the
     # whole library.  'configure --force' configures regardless.
-    sig="${CONFIG}|${METHODS}|${LIBMESH_DEV_EXTRA:-}"
+    sig="${CONFIG}|${METHODS}|${LIBMESH_DEV_EXTRA:-}|method-flags"
     if [ "${1:-}" != --force ] && [ -f config.status ] && [ -f Makefile ] \
        && [ config.status -nt "${SRC}/configure" ] \
        && [ "$(cat .dev-configure-sig 2>/dev/null)" = "${sig}" ]; then
@@ -221,6 +221,14 @@ case "${verb}" in
     fi
     rm -f .dev-configure-sig
     log "configuring ${NAME}/${CONFIG}, methods '${METHODS}', in ${BDIR}"
+    # The toolchain's activation puts -DNDEBUG, -D_FORTIFY_SOURCE and an
+    # optimization level in the ambient flags.  A libMesh method sets those
+    # itself: with -DNDEBUG ambient, devel has no assertions and dbg does not
+    # compile.  Take them out so each method gets its own.
+    for v in CPPFLAGS CFLAGS CXXFLAGS FFLAGS FCFLAGS; do
+      # shellcheck disable=SC2086
+      export "${v}=$(printf '%s\n' ${!v:-} | grep -v -E '^-DNDEBUG$|^-D_FORTIFY_SOURCE=|^-O[0-9s]?$' | tr '\n' ' ')"
+    done
     # shellcheck source=pkgs/libmesh/configure-args.sh
     . "${TOPDIR}/pkgs/libmesh/configure-args.sh"
     # shellcheck disable=SC2086
@@ -237,6 +245,11 @@ case "${verb}" in
     if [ "${CONFIG}" = parmesh ]; then
       grep -q '^#define LIBMESH_ENABLE_PARMESH' include/libmesh_config.h \
         || { echo "asked for parmesh, but LIBMESH_ENABLE_PARMESH is not set" >&2; exit 1; }
+    fi
+    # configure-args.sh and the compiler wrappers may add flags of their own.
+    if grep -E '^(CPPFLAGS|CFLAGS|CXXFLAGS) = ' Makefile | grep -q -E -- '-DNDEBUG|-O[0-9]'; then
+      echo "the configured ambient flags still set NDEBUG or an optimization level:" >&2
+      grep -E '^(CPPFLAGS|CFLAGS|CXXFLAGS) = ' Makefile >&2; exit 1
     fi
     printf '%s\n' "${sig}" > .dev-configure-sig
     log "configured"
