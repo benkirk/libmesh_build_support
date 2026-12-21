@@ -121,11 +121,13 @@ running () { tmux list-windows -t "${SESSION}" -F '#W' 2>/dev/null | grep -qx "$
 view_of () { echo "${SESSION}-view-$1"; }
 
 # One Terminal.app tab per role, in a window of its own.  A tab can only be
-# opened with Command-T, which macOS allows once Terminal may control the
-# computer (System Settings, Privacy & Security, Accessibility).  A command is
-# only ever run in that window: Command-T goes to whichever window has focus,
-# so the new tab is used only if it appeared there; otherwise each remaining
-# role gets a window.
+# opened from Terminal's menu (Shell, New Tab), which macOS allows once
+# Terminal may control the computer (System Settings, Privacy & Security,
+# Accessibility); a Command-T keystroke is dropped without an error.  A command
+# is only ever run in that window: the menu acts on whichever window has
+# focus, so the window that holds the team's first tab is raised first, and
+# the new tab, a fresh shell, is the only place a command is run.  If no tab
+# opens, each remaining role gets a window.
 open_tabs () {  # SELF SESSION ROLE...
   osascript - "$@" <<'APPLESCRIPT'
 on run argv
@@ -140,20 +142,25 @@ on run argv
     set t to missing value
     if wid is not missing value and how is "tabs" then
       tell application "Terminal"
-        set nBefore to count of tabs of window id wid
         set index of window id wid to 1
         activate
       end tell
       delay 0.3
-      set why to "the new tab did not appear in the team's window"
+      set why to "Terminal opened no tab"
       try
-        tell application "System Events" to tell process "Terminal" to keystroke "t" using command down
+        tell application "Terminal" to set idsBefore to id of every window
+        tell application "System Events" to tell process "Terminal" to click menu item 1 of menu 1 of menu item "New Tab" of menu "Shell" of menu bar 1
         delay 0.5
-        tell application "Terminal"
-          if (count of tabs of window id wid) = nBefore + 1 then
-            set t to do script cmd in last tab of window id wid
+        -- Terminal reports each tab as a window of its own: the new tab is the
+        -- one window that was not there before.
+        tell application "Terminal" to set idsAfter to id of every window
+        repeat with i2 from 1 to count of idsAfter
+          set n to item i2 of idsAfter
+          if idsBefore does not contain n then
+            tell application "Terminal" to set t to do script cmd in tab 1 of window id n
+            exit repeat
           end if
-        end tell
+        end repeat
       on error msg
         set why to msg
       end try
