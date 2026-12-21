@@ -75,8 +75,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.head }}
@@ -137,8 +137,8 @@ jobs:
       METHOD: ${{ matrix.method }}
       CELL: ${{ matrix.target_platform }}-${{ matrix.config }}-${{ matrix.method }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.head }}
@@ -163,7 +163,7 @@ jobs:
       - name: Baseline of the base commit
         id: baseline
         if: ${{ !inputs.record_baseline }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: baseline.tsv
           key: libmesh-gate-baseline-${{ env.CELL }}-${{ steps.sha.outputs.base }}
@@ -221,7 +221,7 @@ jobs:
           gh cache delete "${KEY}" --repo "${{ github.repository }}" || echo "no earlier baseline under ${KEY}"
       - name: Store the baseline
         if: ${{ inputs.record_baseline }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: baseline.tsv
           key: libmesh-gate-baseline-${{ env.CELL }}-${{ steps.sha.outputs.base }}
@@ -238,7 +238,7 @@ jobs:
           mkdir -p out
           cp -f head.tsv baseline.tsv out/ 2>/dev/null || true
           .github/scripts/libmesh-gate-run.sh log > out/check.out.gz 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
           name: libmesh-gate-${{ env.CELL }}
