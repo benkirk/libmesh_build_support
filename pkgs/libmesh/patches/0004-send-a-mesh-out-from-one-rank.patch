@@ -1,0 +1,881 @@
+Description: Less search and bookkeeping when one processor sends out a mesh
+ Every rank holds the same mesh as before.  Applies on top of 0003.
+Origin: local, https://github.com/benkirk/libmesh/pull/18 (head c3abae08c2)
+Applied-Upstream: no, as of 2026-12-24
+Applies-To: 1.9.0-pre
+Adapted: no -- made and tested on devel at a2ca2c5558
+
+diff --git a/include/geom/elem_internal.h b/include/geom/elem_internal.h
+index 5a3089c299..35d91d3455 100644
+--- a/include/geom/elem_internal.h
++++ b/include/geom/elem_internal.h
+@@ -438,6 +438,15 @@ find_point_neighbors(T this_elem,
+   neighbor_set.clear();
+   neighbor_set.insert(start_elem);
+ 
++  // Between elements of one level, containing a vertex means sharing
++  // it, so testing one way is enough.
++  auto touches_us = [this_elem](T other)
++    {
++      return this_elem->contains_vertex_of(other, true) ||
++        (other->level() != this_elem->level() &&
++         other->contains_vertex_of(this_elem, true));
++    };
++
+   std::set<T> untested_set, next_untested_set;
+   untested_set.insert(start_elem);
+ 
+@@ -453,15 +462,13 @@ find_point_neighbors(T this_elem,
+                 {
+                   if (current_neighbor->active())                // ... if it is active
+                     {
+-                      if (this_elem->contains_vertex_of(current_neighbor, true) // ... and touches us
+-                          || current_neighbor->contains_vertex_of(this_elem, true))
++                      auto it = neighbor_set.lower_bound(current_neighbor);
++                      if ((it == neighbor_set.end() || *it != current_neighbor) &&
++                          touches_us(current_neighbor))          // ... don't have and touches us
+                         {
+-                          // Make sure we'll test it
+-                          if (!neighbor_set.count(current_neighbor))
+-                            next_untested_set.insert (current_neighbor);
+-
+-                          // And add it
+-                          neighbor_set.insert (current_neighbor);
++                          // Add it and test it
++                          next_untested_set.insert(current_neighbor);
++                          neighbor_set.emplace_hint(it, current_neighbor);
+                         }
+                     }
+ #ifdef LIBMESH_ENABLE_AMR
+@@ -475,14 +482,13 @@ find_point_neighbors(T this_elem,
+ 
+                       for (const auto & current_child : active_neighbor_children)
+                         {
+-                          if (this_elem->contains_vertex_of(current_child, true) ||
+-                              current_child->contains_vertex_of(this_elem, true))
++                          auto it = neighbor_set.lower_bound(current_child);
++                          if ((it == neighbor_set.end() || *it != current_child) &&
++                              touches_us(current_child))
+                             {
+-                              // Make sure we'll test it
+-                              if (!neighbor_set.count(current_child))
+-                                next_untested_set.insert (current_child);
+-
+-                              neighbor_set.insert (current_child);
++                              // Add it and test it
++                              next_untested_set.insert(current_child);
++                              neighbor_set.emplace_hint(it, current_child);
+                             }
+                         }
+                     }
+diff --git a/include/ghosting/ghost_point_neighbors.h b/include/ghosting/ghost_point_neighbors.h
+index 5db4be78b5..cedb895efe 100644
+--- a/include/ghosting/ghost_point_neighbors.h
++++ b/include/ghosting/ghost_point_neighbors.h
+@@ -26,7 +26,9 @@
+ 
+ // C++ Includes
+ #include <memory>
++#include <type_traits>
+ #include <unordered_map>
++#include <vector>
+ 
+ namespace libMesh
+ {
+@@ -96,15 +98,47 @@ public:
+                            processor_id_type p,
+                            map_type & coupled_elements) override;
+ 
++  /**
++   * Searches for the point neighbors of only those elements which
++   * have a vertex in common with an element of another processor, on
++   * meshes where no others can have something to ghost.
++   */
++  virtual void ghost_entire_part (const MeshBase::const_element_iterator & range_begin,
++                                  const MeshBase::const_element_iterator & range_end,
++                                  processor_id_type p,
++                                  map_type & coupled_elements) override;
++
+ private:
+ 
++  // Compatible with both deprecated and corrected MeshBase iterator types
++  typedef std::remove_const<MeshBase::const_element_iterator::value_type>::type element_ptr_type;
++
++  /**
++   * Finds the elements which can have something to ghost, in a range
++   * which holds every active element of processor \p p that this
++   * processor has.
++   *
++   * \returns \p false if that might be any of them: if some are
++   * refined, or if we ghost more than point neighbors here.
++   */
++  bool find_border_elements (const MeshBase::const_element_iterator & range_begin,
++                             const MeshBase::const_element_iterator & range_end,
++                             processor_id_type p,
++                             std::vector<element_ptr_type> & border_elements);
++
++  /**
++   * Builds _mixed_dim_node_elems, if that hasn't been done since
++   * construction or the last mesh_reinit().
++   */
++  void build_mixed_dim_node_elems ();
++
+   /**
+    * The ids of the elements touching each node of a
+    * lower-dimensional element, keyed by the id of that node.  Point
+    * neighbors don't include elements of other dimensions, so we find
+-   * those here.  operator() builds this when it is first needed after
+-   * construction or mesh_reinit(), and checks each entry it uses in
+-   * case the mesh has changed since.
++   * those here.  build_mixed_dim_node_elems() builds this when it is
++   * first needed after construction or mesh_reinit(), and operator()
++   * checks each entry it uses in case the mesh has changed since.
+    */
+   std::unordered_multimap<dof_id_type, dof_id_type> _mixed_dim_node_elems;
+ 
+@@ -115,7 +149,7 @@ private:
+   bool _have_mixed_dim_node_elems = false;
+ 
+   /**
+-   * Serializes the building of _mixed_dim_node_elems in operator(),
++   * Serializes the building of _mixed_dim_node_elems for operator(),
+    * which may be called from several threads at once when we are used
+    * as a coupling functor.
+    */
+diff --git a/include/ghosting/ghosting_functor.h b/include/ghosting/ghosting_functor.h
+index 8f0966fa78..41d3360a09 100644
+--- a/include/ghosting/ghosting_functor.h
++++ b/include/ghosting/ghosting_functor.h
+@@ -289,6 +289,19 @@ public:
+                            processor_id_type p,
+                            map_type & coupled_elements) = 0;
+ 
++  /**
++   * Does what operator() does, for a range which holds every active
++   * element of processor \p p that this processor has.
++   *
++   * Subclasses may override this if such a range lets them find the
++   * same elements in less time.
++   */
++  virtual void ghost_entire_part (const MeshBase::const_element_iterator & range_begin,
++                                  const MeshBase::const_element_iterator & range_end,
++                                  processor_id_type p,
++                                  map_type & coupled_elements)
++  { (*this)(range_begin, range_end, p, coupled_elements); }
++
+   /**
+    * GhostingFunctor subclasses which cache data will need to
+    * initialize that cache.  We call mesh_reinit() whenever the
+diff --git a/include/mesh/mesh_communication.h b/include/mesh/mesh_communication.h
+index af8bf5b6f7..8cbc8f87bc 100644
+--- a/include/mesh/mesh_communication.h
++++ b/include/mesh/mesh_communication.h
+@@ -264,11 +264,15 @@ typedef std::set<const Elem *, CompareElemIdsByLevel> connected_elem_set_type;
+ // that are either on or connected to processor id \p pid.  Ask only
+ // for elements in the range from \p elem_it before \p elem_end;
+ // typically this may be mesh.active_pid_elements_*(pid)
++//
++// \p entire_part says that the range holds every active element of
++// \p pid which this processor has; that can take less time.
+ void query_ghosting_functors(const MeshBase & mesh,
+                              processor_id_type pid,
+                              MeshBase::const_element_iterator elem_it,
+                              MeshBase::const_element_iterator elem_end,
+-                             connected_elem_set_type & connected_elements);
++                             connected_elem_set_type & connected_elements,
++                             bool entire_part = false);
+ 
+ // Take a set of elements and insert all immediate
+ // children of elements in the given range
+diff --git a/src/ghosting/ghost_point_neighbors.C b/src/ghosting/ghost_point_neighbors.C
+index 92b4215e52..71f71da9fc 100644
+--- a/src/ghosting/ghost_point_neighbors.C
++++ b/src/ghosting/ghost_point_neighbors.C
+@@ -30,6 +30,7 @@
+ #include <algorithm>
+ #include <unordered_set>
+ #include <set>
++#include <typeinfo>
+ #include <vector>
+ 
+ namespace libMesh
+@@ -104,38 +105,7 @@ void GhostPointNeighbors::operator()
+   // confusing the insert() calls later.
+   CouplingMatrix * nullcm = nullptr;
+ 
+-  {
+-    // As a coupling functor we may be called from several threads at
+-    // once
+-    Threads::spin_mutex::scoped_lock lock(_mixed_dim_node_elems_mutex);
+-
+-    if (!_have_mixed_dim_node_elems)
+-      {
+-        // We check the elements we hold rather than elem_dimensions(),
+-        // which may not include elements added since it was cached.
+-        std::set<unsigned short> elem_dims;
+-        for (const Elem * elem : _mesh->element_ptr_range())
+-          elem_dims.insert(elem->dim());
+-
+-        if (elem_dims.size() > 1)
+-          {
+-            const unsigned short max_dim = *elem_dims.rbegin();
+-
+-            std::unordered_set<dof_id_type> lower_dim_nodes;
+-            for (const Elem * elem : _mesh->element_ptr_range())
+-              if (elem->dim() < max_dim)
+-                for (const Node & node : elem->node_ref_range())
+-                  lower_dim_nodes.insert(node.id());
+-
+-            for (const Elem * elem : _mesh->element_ptr_range())
+-              for (const Node & node : elem->node_ref_range())
+-                if (lower_dim_nodes.count(node.id()))
+-                  _mixed_dim_node_elems.emplace(node.id(), elem->id());
+-          }
+-
+-        _have_mixed_dim_node_elems = true;
+-      }
+-  }
++  this->build_mixed_dim_node_elems();
+ 
+   for (const auto & elem : as_range(range_begin, range_end))
+     {
+@@ -273,6 +243,139 @@ void GhostPointNeighbors::operator()
+     }
+ }
+ 
++
++
++void GhostPointNeighbors::ghost_entire_part
++  (const MeshBase::const_element_iterator & range_begin,
++   const MeshBase::const_element_iterator & range_end,
++   processor_id_type p,
++   GhostPointNeighbors::map_type & coupled_elements)
++{
++  std::vector<element_ptr_type> border_elements;
++  if (!this->find_border_elements(range_begin, range_end, p, border_elements))
++    {
++      (*this)(range_begin, range_end, p, coupled_elements);
++      return;
++    }
++
++  typedef MeshBase::const_element_iterator::value_type v_t;
++  v_t * const elempp = border_elements.data();
++  v_t * const elemend = elempp + border_elements.size();
++
++  (*this)(MeshBase::const_element_iterator
++            (elempp, elemend, Predicates::NotNull<v_t *>()),
++          MeshBase::const_element_iterator
++            (elemend, elemend, Predicates::NotNull<v_t *>()),
++          p, coupled_elements);
++}
++
++
++
++bool GhostPointNeighbors::find_border_elements
++  (const MeshBase::const_element_iterator & range_begin,
++   const MeshBase::const_element_iterator & range_end,
++   processor_id_type p,
++   std::vector<element_ptr_type> & border_elements)
++{
++  libmesh_assert(_mesh);
++
++  // A subclass may ghost more than we do
++  if (typeid(*this) != typeid(GhostPointNeighbors))
++    return false;
++
++#ifdef LIBMESH_ENABLE_PERIODIC
++  for (const PeriodicBoundaries * pbs : this->periodic_boundary_sets())
++    if (!pbs->empty())
++      return false;
++
++  const auto * db = _mesh->get_disjoint_neighbor_boundary_pairs();
++  if (db && !db->empty())
++    return false;
++#endif
++
++  this->build_mixed_dim_node_elems();
++  if (!_mixed_dim_node_elems.empty())
++    return false;
++
++  // A point neighbor search goes from neighbor to neighbor, through
++  // elements which touch the element it started from.  If it finds an
++  // element of another processor, then the first of those on its way
++  // is a neighbor of an element of ours, so its vertices are in this
++  // set, and one of them is a vertex of the element it started from.
++  std::unordered_set<const Node *> border_vertices;
++
++  for (const Elem * elem : as_range(range_begin, range_end))
++    {
++      libmesh_assert_equal_to(elem->processor_id(), p);
++
++      // Elements of different levels can touch without having a
++      // vertex in common.
++      if (elem->level() || elem->interior_parent())
++        return false;
++
++      for (const Elem * neigh : elem->neighbor_ptr_range())
++        {
++          if (!neigh || neigh == remote_elem)
++            continue;
++
++          if (!neigh->active())
++            return false;
++
++          if (neigh->processor_id() != p)
++            for (const auto v : make_range(neigh->n_vertices()))
++              border_vertices.insert(neigh->node_ptr(v));
++        }
++    }
++
++  for (const auto & elem : as_range(range_begin, range_end))
++    for (const auto v : make_range(elem->n_vertices()))
++      if (border_vertices.count(elem->node_ptr(v)))
++        {
++          border_elements.push_back(elem);
++          break;
++        }
++
++  return true;
++}
++
++
++
++void GhostPointNeighbors::build_mixed_dim_node_elems ()
++{
++  // As a coupling functor we may be called from several threads at
++  // once
++  Threads::spin_mutex::scoped_lock lock(_mixed_dim_node_elems_mutex);
++
++  if (!_have_mixed_dim_node_elems)
++    {
++      // We check the elements we hold rather than elem_dimensions(),
++      // which may not include elements added since it was cached.
++      std::set<unsigned short> elem_dims;
++      for (const Elem * elem : _mesh->element_ptr_range())
++        elem_dims.insert(elem->dim());
++
++      if (elem_dims.size() > 1)
++        {
++          const unsigned short max_dim = *elem_dims.rbegin();
++
++          std::unordered_set<dof_id_type> lower_dim_nodes;
++          for (const Elem * elem : _mesh->element_ptr_range())
++            if (elem->dim() < max_dim)
++              for (const Node & node : elem->node_ref_range())
++                lower_dim_nodes.insert(node.id());
++
++          for (const Elem * elem : _mesh->element_ptr_range())
++            for (const Node & node : elem->node_ref_range())
++              if (lower_dim_nodes.count(node.id()))
++                _mixed_dim_node_elems.emplace(node.id(), elem->id());
++        }
++
++      _have_mixed_dim_node_elems = true;
++    }
++}
++
++
++
+ void GhostPointNeighbors::mesh_reinit()
+ {
+   // Our map of elements at lower-dimensional nodes may be out of
+diff --git a/src/mesh/checkpoint_io.C b/src/mesh/checkpoint_io.C
+index e147fadc7c..6595d42417 100644
+--- a/src/mesh/checkpoint_io.C
++++ b/src/mesh/checkpoint_io.C
+@@ -527,7 +527,8 @@ void CheckpointIO::write (const std::string & name)
+ 
+                   query_ghosting_functors
+                     (mesh, p, active_pid_elements_begin,
+-                     active_pid_elements_end, elements);
++                     active_pid_elements_end, elements,
++                     /*entire_part=*/true);
+                   connect_children(mesh, pid_elements_begin,
+                                    pid_elements_end, elements);
+                 }
+diff --git a/src/mesh/distributed_mesh.C b/src/mesh/distributed_mesh.C
+index fead44c154..5d4955e60d 100644
+--- a/src/mesh/distributed_mesh.C
++++ b/src/mesh/distributed_mesh.C
+@@ -33,6 +33,9 @@
+ #include "timpi/parallel_implementation.h"
+ #include "timpi/parallel_sync.h"
+ 
++// C++ includes
++#include <unordered_set>
++
+ 
+ namespace libMesh
+ {
+@@ -1564,7 +1567,7 @@ void DistributedMesh::renumber_nodes_and_elements ()
+   this->comm().max(_deleted_coarse_elements);
+ 
+   // What used nodes do we see on our proc?
+-  std::set<dof_id_type> used_nodes;
++  std::unordered_set<dof_id_type> used_nodes;
+ 
+   // What used node info should we send from our proc?  Could we take ownership
+   // of each node if we needed to?
+diff --git a/src/mesh/mesh_communication.C b/src/mesh/mesh_communication.C
+index 3fedf041c2..86f4245006 100644
+--- a/src/mesh/mesh_communication.C
++++ b/src/mesh/mesh_communication.C
+@@ -298,7 +298,8 @@ void query_ghosting_functors(const MeshBase & mesh,
+                              processor_id_type pid,
+                              MeshBase::const_element_iterator elem_it,
+                              MeshBase::const_element_iterator elem_end,
+-                             connected_elem_set_type & connected_elements)
++                             connected_elem_set_type & connected_elements,
++                             bool entire_part)
+ {
+   for (auto & gf :
+          as_range(mesh.ghosting_functors_begin(),
+@@ -306,23 +307,29 @@ void query_ghosting_functors(const MeshBase & mesh,
+     {
+       GhostingFunctor::map_type elements_to_ghost;
+       libmesh_assert(gf);
+-      (*gf)(elem_it, elem_end, pid, elements_to_ghost);
++      if (entire_part)
++        gf->ghost_entire_part(elem_it, elem_end, pid, elements_to_ghost);
++      else
++        (*gf)(elem_it, elem_end, pid, elements_to_ghost);
+ 
+       // We can ignore the CouplingMatrix in ->second, but we
+-      // need to ghost all the elements in ->first.
++      // need to ghost all the elements in ->first.  Many of those are
++      // in order, so try to put each one next to the last.
++      auto hint = connected_elements.end();
+       for (auto & pr : elements_to_ghost)
+         {
+           const Elem * elem = pr.first;
+           libmesh_assert(elem != remote_elem);
+           libmesh_assert(mesh.elem_ptr(elem->id()) == elem);
+-          connected_elements.insert(elem);
++          hint = connected_elements.insert(hint, elem);
+         }
+     }
+ 
+   // The GhostingFunctors won't be telling us about the elements from
+-  // pid; we need to add those ourselves.
++  // pid; we need to add those ourselves.  They are usually in order.
++  auto hint = connected_elements.end();
+   for (; elem_it != elem_end; ++elem_it)
+-    connected_elements.insert(*elem_it);
++    hint = connected_elements.insert(hint, *elem_it);
+ }
+ 
+ 
+@@ -382,9 +389,17 @@ void connect_element_dependencies(const MeshBase & mesh,
+           (mesh, connected_elements, connected_nodes,
+            new_connected_elements, new_connected_nodes);
+ 
+-      // These have now been examined
+-      connected_elements.merge(new_connected_elements);
+-      connected_nodes.merge(new_connected_nodes);
++      // These have now been examined.  The first time through there is
++      // usually nothing to merge them with.
++      if (connected_elements.empty())
++        connected_elements.swap(new_connected_elements);
++      else
++        connected_elements.merge(new_connected_elements);
++
++      if (connected_nodes.empty())
++        connected_nodes.swap(new_connected_nodes);
++      else
++        connected_nodes.merge(new_connected_nodes);
+ 
+       // merge() doesn't guarantee empty() unless there are no
+       // duplicates, which there shouldn't be
+@@ -576,7 +591,8 @@ void MeshCommunication::redistribute (DistributedMesh & mesh,
+ 
+       // See which to-be-ghosted elements we need to send
+       query_ghosting_functors (mesh, pid, elem_it, elem_end,
+-                               elements_to_send);
++                               elements_to_send,
++                               /*entire_part=*/!newly_coarsened_only);
+ 
+       const auto & children = children_to_send[pid];
+       elements_to_send.insert(children.begin(), children.end());
+@@ -2206,12 +2222,14 @@ MeshCommunication::delete_remote_elements (DistributedMesh & mesh,
+     (mesh, mesh.processor_id(),
+      mesh.active_pid_elements_begin(mesh.processor_id()),
+      mesh.active_pid_elements_end(mesh.processor_id()),
+-     elements_to_keep);
++     elements_to_keep,
++     /*entire_part=*/true);
+   query_ghosting_functors
+     (mesh, DofObject::invalid_processor_id,
+      mesh.active_pid_elements_begin(DofObject::invalid_processor_id),
+      mesh.active_pid_elements_end(DofObject::invalid_processor_id),
+-     elements_to_keep);
++     elements_to_keep,
++     /*entire_part=*/true);
+ 
+   // The inactive elements we need to send should have their
+   // immediate children present.
+diff --git a/src/partitioning/partitioner.C b/src/partitioning/partitioner.C
+index e46d9abf97..59d5aba260 100644
+--- a/src/partitioning/partitioner.C
++++ b/src/partitioning/partitioner.C
+@@ -62,6 +62,67 @@ namespace {
+ 
+ using namespace libMesh;
+ 
++// A node_check for sync_node_data_by_element_id(), to ask about a node
++// once rather than once per element touching it.
++//
++// Requests about a node all go to the node's owner, and we ask through
++// an element which has the same owner, so we know the owner has it.
++// The answer to a request does not depend on which element we use.
++class OneRequestPerNode
++{
++public:
++  explicit OneRequestPerNode(const MeshBase & mesh);
++
++  // This is asked more than once about each element and node, so
++  // calling it does not change its answers.
++  bool operator() (const Elem * elem, unsigned int local_node_num) const;
++
++private:
++  // The id of the element to ask through, indexed by node id, or
++  // invalid_id for the nodes we ask about through every element.
++  std::vector<dof_id_type> _requesting_elem;
++};
++
++
++
++OneRequestPerNode::OneRequestPerNode(const MeshBase & mesh)
++{
++  // A processor with a small part of the mesh has few requests to
++  // save, and is not worth a vector which spans all the node ids.
++  const auto n_held_nodes = std::distance(mesh.nodes_begin(), mesh.nodes_end());
++  if (mesh.max_node_id() / 2 > cast_int<dof_id_type>(n_held_nodes))
++    return;
++
++  _requesting_elem.resize(mesh.max_node_id(), DofObject::invalid_id);
++
++  for (const Elem * elem : mesh.element_ptr_range())
++    for (const Node & node : elem->node_ref_range())
++      if (node.processor_id() == elem->processor_id())
++        {
++          libmesh_assert_less(node.id(), _requesting_elem.size());
++          dof_id_type & requesting_elem = _requesting_elem[node.id()];
++          if (requesting_elem == DofObject::invalid_id)
++            requesting_elem = elem->id();
++        }
++}
++
++
++
++bool OneRequestPerNode::operator() (const Elem * elem,
++                                    unsigned int local_node_num) const
++{
++  if (_requesting_elem.empty())
++    return true;
++
++  const dof_id_type requesting_elem =
++    _requesting_elem[elem->node_id(local_node_num)];
++
++  return requesting_elem == DofObject::invalid_id ||
++    requesting_elem == elem->id();
++}
++
++
++
+ struct CorrectProcIds
+ {
+   typedef processor_id_type datum;
+@@ -132,6 +193,23 @@ struct CorrectProcIds
+   }
+ };
+ 
++
++
++// Syncs the processor ids of all our elements' nodes, until that
++// causes no changes.
++void sync_node_proc_ids(MeshBase & mesh, CorrectProcIds & correct_pids)
++{
++  bool need_sync = false;
++
++  // Each pass may change which elements have the same owner as a node
++  do
++    need_sync = Parallel::sync_node_data_by_element_id_once
++      (mesh, mesh.elements_begin(), mesh.elements_end(),
++       Parallel::SyncEverything(), OneRequestPerNode(mesh),
++       correct_pids);
++  while (need_sync);
++}
++
+ }
+ 
+ namespace libMesh
+@@ -1065,21 +1143,14 @@ void Partitioner::set_node_processor_ids(MeshBase & mesh)
+         // initially trust Node::choose_processor_id() because some
+         // of those node processor ids are the temporary ones.
+         CorrectProcIds correct_pids(mesh, bad_pids);
+-        Parallel::sync_node_data_by_element_id
+-          (mesh, mesh.elements_begin(), mesh.elements_end(),
+-           Parallel::SyncEverything(), Parallel::SyncEverything(),
+-           correct_pids);
++        sync_node_proc_ids(mesh, correct_pids);
+ 
+         // But once we've got all the non-temporary pids synced, we
+         // may need to sync again to get any pids on nodes only
+         // connected to subactive elements, for which *only*
+         // "temporary" pids are possible.
+         bad_pids.clear();
+-        Parallel::sync_node_data_by_element_id
+-          (mesh,
+-           mesh.elements_begin(), mesh.elements_end(),
+-           Parallel::SyncEverything(), Parallel::SyncEverything(),
+-           correct_pids);
++        sync_node_proc_ids(mesh, correct_pids);
+       }
+   }
+ 
+diff --git a/tests/base/point_neighbor_coupling_test.C b/tests/base/point_neighbor_coupling_test.C
+index 97dbafa800..3594e28c97 100644
+--- a/tests/base/point_neighbor_coupling_test.C
++++ b/tests/base/point_neighbor_coupling_test.C
+@@ -6,6 +6,12 @@
+ #include <libmesh/elem.h>
+ #include <libmesh/default_coupling.h>
+ #include <libmesh/point_neighbor_coupling.h>
++#include <libmesh/boundary_info.h>
++#include <libmesh/ghost_point_neighbors.h>
++#include <libmesh/mesh_refinement.h>
++#include <libmesh/periodic_boundaries.h>
++#include <libmesh/periodic_boundary.h>
++#include <libmesh/replicated_mesh.h>
+ 
+ #include "test_comm.h"
+ #include "libmesh_cppunit.h"
+@@ -150,3 +156,228 @@ public:
+ };
+ 
+ CPPUNIT_TEST_SUITE_REGISTRATION( PointNeighborCouplingTest );
++
++
++
++// Checks that GhostPointNeighbors finds the same elements when it is
++// told that it has been given all of a processor's elements.
++class GhostPointNeighborsTest : public CppUnit::TestCase {
++public:
++  LIBMESH_CPPUNIT_TEST_SUITE( GhostPointNeighborsTest );
++
++  CPPUNIT_TEST( testEntirePartEdge3 );
++#if LIBMESH_DIM > 1
++  CPPUNIT_TEST( testEntirePartQuad4 );
++  CPPUNIT_TEST( testEntirePartTri6 );
++  CPPUNIT_TEST( testEntirePartMixedDim );
++#ifdef LIBMESH_ENABLE_AMR
++  CPPUNIT_TEST( testEntirePartRefined );
++#endif
++#ifdef LIBMESH_ENABLE_PERIODIC
++  CPPUNIT_TEST( testEntirePartPeriodic );
++#endif
++#endif
++#if LIBMESH_DIM > 2
++  CPPUNIT_TEST( testEntirePartHex8 );
++  CPPUNIT_TEST( testEntirePartHex27 );
++  CPPUNIT_TEST( testEntirePartTet4 );
++  CPPUNIT_TEST( testEntirePartPrism6 );
++#endif
++
++  CPPUNIT_TEST_SUITE_END();
++
++private:
++
++  // More parts than one so that there is something to ghost, whatever
++  // the number of processors.
++  static constexpr processor_id_type n_parts = 8;
++
++  void build(UnstructuredMesh & mesh, ElemType elem_type);
++
++  // Gives every element to one of n_parts blocks, some of which touch
++  // only at an edge or a corner, or else to a scattered part.
++  void assign_parts(MeshBase & mesh, bool blocks);
++
++  // Returns the number of elements ghosted for all the parts
++  std::size_t check_parts(MeshBase & mesh, GhostPointNeighbors & ghosting);
++
++  void check_both_partitionings(MeshBase & mesh, GhostPointNeighbors & ghosting);
++
++  void testEntirePart(ElemType elem_type);
++
++public:
++
++  void testEntirePartEdge3()  { LOG_UNIT_TEST; testEntirePart(EDGE3); }
++  void testEntirePartQuad4()  { LOG_UNIT_TEST; testEntirePart(QUAD4); }
++  void testEntirePartTri6()   { LOG_UNIT_TEST; testEntirePart(TRI6); }
++  void testEntirePartHex8()   { LOG_UNIT_TEST; testEntirePart(HEX8); }
++  void testEntirePartHex27()  { LOG_UNIT_TEST; testEntirePart(HEX27); }
++  void testEntirePartTet4()   { LOG_UNIT_TEST; testEntirePart(TET4); }
++  void testEntirePartPrism6() { LOG_UNIT_TEST; testEntirePart(PRISM6); }
++
++  void testEntirePartMixedDim();
++#ifdef LIBMESH_ENABLE_AMR
++  void testEntirePartRefined();
++#endif
++#ifdef LIBMESH_ENABLE_PERIODIC
++  void testEntirePartPeriodic();
++#endif
++};
++
++
++
++void GhostPointNeighborsTest::build(UnstructuredMesh & mesh, ElemType elem_type)
++{
++  const unsigned int dim = Elem::build(elem_type)->dim();
++  const unsigned int n = 6;
++  MeshTools::Generation::build_cube (mesh,
++                                     n, dim > 1 ? n : 0, dim > 2 ? n : 0,
++                                     0., 1., 0., dim > 1, 0., dim > 2,
++                                     elem_type);
++}
++
++
++
++void GhostPointNeighborsTest::assign_parts(MeshBase & mesh, bool blocks)
++{
++  for (Elem * elem : mesh.element_ptr_range())
++    {
++      const Point c = elem->vertex_average();
++      processor_id_type part = 0;
++      if (blocks)
++        for (const auto d : make_range(LIBMESH_DIM))
++          part += (c(d) > 0.5) << d;
++      else
++        part = (elem->id() * 5 + elem->id() / 7) % n_parts;
++      elem->processor_id() = part;
++    }
++}
++
++
++
++std::size_t GhostPointNeighborsTest::check_parts(MeshBase & mesh,
++                                                 GhostPointNeighbors & ghosting)
++{
++  std::size_t n_ghosted = 0;
++
++  for (const auto p : make_range(n_parts))
++    {
++      GhostingFunctor::map_type expected, found;
++      ghosting(mesh.active_pid_elements_begin(p),
++               mesh.active_pid_elements_end(p), p, expected);
++      ghosting.ghost_entire_part(mesh.active_pid_elements_begin(p),
++                                 mesh.active_pid_elements_end(p), p, found);
++      CPPUNIT_ASSERT(expected == found);
++      n_ghosted += expected.size();
++    }
++
++  return n_ghosted;
++}
++
++
++
++void GhostPointNeighborsTest::check_both_partitionings(MeshBase & mesh,
++                                                       GhostPointNeighbors & ghosting)
++{
++  for (const bool blocks : {true, false})
++    {
++      this->assign_parts(mesh, blocks);
++      CPPUNIT_ASSERT(this->check_parts(mesh, ghosting) > 0);
++    }
++}
++
++
++
++void GhostPointNeighborsTest::testEntirePart(ElemType elem_type)
++{
++  ReplicatedMesh mesh(*TestCommWorld);
++  this->build(mesh, elem_type);
++  GhostPointNeighbors ghosting(mesh);
++  this->check_both_partitionings(mesh, ghosting);
++}
++
++
++
++void GhostPointNeighborsTest::testEntirePartMixedDim()
++{
++  LOG_UNIT_TEST;
++
++  ReplicatedMesh mesh(*TestCommWorld);
++  this->build(mesh, QUAD4);
++
++  // An edge between two vertices of one quad, along no side of it
++  const Elem & quad = mesh.elem_ref(0);
++  auto edge = Elem::build(EDGE2);
++  edge->set_node(0, mesh.node_ptr(quad.node_id(0)));
++  edge->set_node(1, mesh.node_ptr(quad.node_id(2)));
++  mesh.add_elem(std::move(edge));
++  mesh.prepare_for_use();
++
++  GhostPointNeighbors ghosting(mesh);
++  this->check_both_partitionings(mesh, ghosting);
++}
++
++
++
++#ifdef LIBMESH_ENABLE_AMR
++void GhostPointNeighborsTest::testEntirePartRefined()
++{
++  LOG_UNIT_TEST;
++
++  for (const ElemType elem_type : {QUAD4, TRI3
++#if LIBMESH_DIM > 2
++                                   , HEX8, TET4
++#endif
++       })
++    {
++      ReplicatedMesh mesh(*TestCommWorld);
++      this->build(mesh, elem_type);
++
++      MeshRefinement refinement(mesh);
++      for (Elem * elem : mesh.active_element_ptr_range())
++        if (elem->vertex_average()(0) < 0.4)
++          elem->set_refinement_flag(Elem::REFINE);
++      refinement.refine_elements();
++      CPPUNIT_ASSERT(mesh.n_active_elem() < mesh.n_elem());
++
++      GhostPointNeighbors ghosting(mesh);
++      this->check_both_partitionings(mesh, ghosting);
++    }
++}
++#endif
++
++
++
++#ifdef LIBMESH_ENABLE_PERIODIC
++void GhostPointNeighborsTest::testEntirePartPeriodic()
++{
++  LOG_UNIT_TEST;
++
++  ReplicatedMesh mesh(*TestCommWorld);
++  this->build(mesh, QUAD4);
++
++  // A point locator covers the elements of the processors there are,
++  // and we may be about to use more parts than that
++  mesh.sub_point_locator();
++  this->assign_parts(mesh, /*blocks=*/true);
++
++  GhostPointNeighbors not_periodic(mesh);
++  const std::size_t n_not_periodic = this->check_parts(mesh, not_periodic);
++
++  // build_square() numbers the left side 3 and the right side 1
++  PeriodicBoundary left_to_right(RealVectorValue(1., 0., 0.));
++  left_to_right.myboundary = 3;
++  left_to_right.pairedboundary = 1;
++  PeriodicBoundaries periodic_bcs;
++  periodic_bcs.emplace(left_to_right.myboundary, left_to_right.clone());
++  periodic_bcs.emplace(left_to_right.pairedboundary,
++                       left_to_right.clone(PeriodicBoundaryBase::INVERSE));
++
++  GhostPointNeighbors periodic(mesh);
++  periodic.set_periodic_boundaries(&periodic_bcs);
++  periodic.mesh_reinit();
++  CPPUNIT_ASSERT(this->check_parts(mesh, periodic) > n_not_periodic);
++}
++#endif
++
++CPPUNIT_TEST_SUITE_REGISTRATION( GhostPointNeighborsTest );

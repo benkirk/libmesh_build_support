@@ -44,7 +44,8 @@
 # its origin and the versions it applies to.  0001 is libMesh 57fe09ff3, the
 # BoundaryInfo::sync() fix for refined meshes that no release carries yet; its
 # header says why the rest of that upstream PR is not taken.
-# 0002 is ours, for master only: --enable-blocked-storage does not compile there.
+# 0003 to 0005 are ours, for 1.9.0-pre: sending a distributed mesh out from one
+# rank in less time and memory.  0002 is retired: upstream has it (PR 4699).
 . "${TOPDIR}/lib/build_common.sh"
 
 activate_toolchain
