@@ -51,6 +51,12 @@ ARG HOST_EXTRAS=""
 # Ignored on Debian, where everything wanted here is in main.
 ARG HOST_REPOS=""
 
+# zypper exits 106 when it skipped a repository it could not refresh, having
+# installed what it was asked for from the others.  That is accepted, and rpm is
+# asked whether the packages are there.
+#
+# Each step ends in a semicolon, not in &&: with set -e, a failure on the left of
+# && does not stop the script.
 RUN set -eo pipefail; \
     if   command -v dnf     >/dev/null 2>&1; then PM=dnf;    PS=procps-ng; XZ=xz;       GIT=git-core; \
     elif command -v zypper  >/dev/null 2>&1; then PM=zypper; PS=procps;    XZ=xz;       GIT=git-core; \
@@ -73,10 +79,11 @@ RUN set -eo pipefail; \
     echo "==> base image lacks: ${need[*]:-nothing}"; \
     if [ ${#need[@]} -gt 0 ]; then \
       case "$PM" in \
-        dnf)    dnf -y install "${need[@]}" && dnf clean all ;; \
-        zypper) zypper --non-interactive install "${need[@]}" && zypper clean -a ;; \
-        apt)    apt-get update && apt-get install -y --no-install-recommends "${need[@]}" \
-                  && rm -rf /var/lib/apt/lists/* ;; \
+        dnf)    dnf -y install "${need[@]}"; dnf clean all ;; \
+        zypper) zypper --non-interactive install "${need[@]}" || [ $? -eq 106 ]; \
+                rpm -q "${need[@]}"; zypper clean -a ;; \
+        apt)    apt-get update; apt-get install -y --no-install-recommends "${need[@]}"; \
+                rm -rf /var/lib/apt/lists/* ;; \
       esac; \
     fi; \
     if [ -n "${HOST_EXTRAS}" ]; then \
@@ -88,12 +95,12 @@ RUN set -eo pipefail; \
       case "$PM" in \
         dnf)    if [ ${#rel[@]} -gt 0 ]; then echo "==> host repos: ${rel[*]}"; dnf -y install "${rel[@]}"; fi; \
                 if [ ${#en[@]} -gt 0 ]; then echo "==> enabling: ${en[*]}"; fi; \
-                dnf -y "${en[@]}" install ${HOST_EXTRAS} && dnf clean all \
-                  && rpm -q ${HOST_EXTRAS} ;; \
-        zypper) zypper --non-interactive install ${HOST_EXTRAS} && zypper clean -a \
-                  && rpm -q ${HOST_EXTRAS} ;; \
-        apt)    apt-get update && apt-get install -y --no-install-recommends ${HOST_EXTRAS} \
-                  && rm -rf /var/lib/apt/lists/* && dpkg -s ${HOST_EXTRAS} | grep '^Package:' ;; \
+                dnf -y "${en[@]}" install ${HOST_EXTRAS}; \
+                rpm -q ${HOST_EXTRAS}; dnf clean all ;; \
+        zypper) zypper --non-interactive install ${HOST_EXTRAS} || [ $? -eq 106 ]; \
+                rpm -q ${HOST_EXTRAS}; zypper clean -a ;; \
+        apt)    apt-get update; apt-get install -y --no-install-recommends ${HOST_EXTRAS}; \
+                dpkg -s ${HOST_EXTRAS} | grep '^Package:'; rm -rf /var/lib/apt/lists/* ;; \
       esac; \
     fi
 
