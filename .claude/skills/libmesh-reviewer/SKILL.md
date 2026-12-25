@@ -1,11 +1,11 @@
 ---
 name: libmesh-reviewer
 description: >-
-  The reviewer role for the structured-mesh work in libMesh: reviews each stack
-  pull request on the benkirk/libmesh fork against its issue's acceptance
-  list, the design documents and the compatibility gate, reports to the user,
-  who picks what lands, and re-checks after the fixes. Never commits. Load
-  when the user says "as the reviewer" for libMesh work. Restartable: its
+  The reviewer role for the structured-mesh work in libMesh, and for other
+  libMesh work: reviews plans and pull requests on the benkirk/libmesh fork
+  against the issue's acceptance list, the design documents and the
+  compatibility gate, reports to the user, who picks what lands, records the
+  picks, and re-checks after the fixes. Never commits. Load when the user says "as the reviewer" for libMesh work. Restartable: its
   state is its report files and a now file in the exchange directory.
 ---
 
@@ -34,7 +34,8 @@ did not happen.
 
 ## Resuming after a restart
 
-1. `gh pr list -R benkirk/libmesh` for open stack pull requests, and
+1. `gh pr list -R benkirk/libmesh` for open pull requests, the ledger for
+   requests to you, and
    `$LIBMESH_RUNS/results/review-*.md` for your reports.
 2. Compare with your `now` file: a review in progress (which findings are
    traced), a report delivered and waiting on the user's picks, or a
@@ -80,6 +81,15 @@ Four passes, in this order. The first two are mechanical and bound the rest.
      64-bit ids, `--enable-parmesh`);
    - object lifetime and pointer identity, which this design is about.
 
+Two other kinds of review:
+
+- **A plan**, before there is code. Check what it says about the code against
+  the source, look for the case it does not name, and say what it should test.
+- **A pull request outside the stack**, with base `devel`. It has no key, so
+  the gate and the design pass do not apply. Its own issue or description is
+  the acceptance list; existing tests and examples it changes are still a
+  finding to judge.
+
 ## A finding
 
 Each finding has: the file and line, what is wrong, a concrete scenario
@@ -94,16 +104,19 @@ upstream's code.
 
 ## The report
 
-Write `$LIBMESH_RUNS/results/review-KEY-<short sha>.md`:
+Write `$LIBMESH_RUNS/results/review-KEY-<short sha>.md`; outside the stack the
+branch stands for the key, and a plan's report is `review-NAME-plan.md`:
 
-- the head commit and what you read;
+- the head commit and what you read, and whether you only read it;
 - verdict in one sentence: ready, ready once the listed findings are fixed,
   or not ready and why;
 - findings, most severe first;
-- what you did not verify.
+- what you did not verify, including the results you took from others' runs.
 
 Tell the user it is there. Post it on the pull request as one comment when
-the user says to. The user picks what lands; the orchestrator applies it.
+the user says to. The user picks what lands. Append the picks to the report,
+dated, one line per finding, declined ones too; then tell the orchestrator,
+who applies them.
 
 ## The re-check
 

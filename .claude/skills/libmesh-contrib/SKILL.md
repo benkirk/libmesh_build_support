@@ -16,10 +16,12 @@ Most surprises come from that. Paths are relative to a libMesh worktree
 
 ## Read first
 
-1. The issue for your stack key (`gh issue view N -R benkirk/libmesh`).
-2. The design sections it links, in `doc/structured_mesh/` of the worktree.
-3. `doc/structured_mesh/compatibility.md`: the gate, and your key's row.
-4. `docs/LIBMESH-DEV.md` here, for the tools.
+1. `AGENTS.md` at the top of the libMesh tree: upstream's own rules for
+   changes, commits, tests and pull request text. It wins over this file.
+2. The issue for your stack key (`gh issue view N -R benkirk/libmesh`).
+3. The design sections it links, in `doc/structured_mesh/` of the worktree.
+4. `doc/structured_mesh/compatibility.md`: the gate, and your key's row.
+5. `docs/LIBMESH-DEV.md` here, for the tools.
 
 ## Adding a header or a source file
 
@@ -84,6 +86,11 @@ Most surprises come from that. Paths are relative to a libMesh worktree
 - `LOG_SCOPE("function()", "Class")` in anything worth timing.
 - Parallel code goes through `Parallel::Communicator` (`this->comm()`), and
   must be correct on a `DistributedMesh`, where remote elements are absent.
+- `closed()` and flags like it can differ between ranks. Reduce such a flag
+  over the communicator before a collective call depends on it.
+- A public method that is no longer useful is deprecated, not removed:
+  `libmesh_deprecated()`, inside `#ifdef LIBMESH_ENABLE_DEPRECATED`.
+- A fix and its unit test are separate commits.
 - Doxygen comments on public declarations: what it does and what it assumes.
   A comment states what is true now; history belongs in the commit message.
 - American spelling in comments and docs. Upstream's existing text is left
@@ -91,8 +98,10 @@ Most surprises come from that. Paths are relative to a libMesh worktree
 
 ## Before asking for review
 
-- `dev/gate -k KEY --policy-only` is clean.
+- For a stack key, `dev/gate -k KEY --policy-only` is clean.
 - New tests pass in `devel` and `dbg`, on 1, 2, 4 and 7 ranks, in
   `replicated` and `parmesh`.
-- `dev/gate -k KEY` passes.
-- A design change is in `doc/structured_mesh/` in the same branch.
+- For a stack key, `dev/gate -k KEY` passes, and a design change is in
+  `doc/structured_mesh/` in the same branch.
+- Before and after are worded "now takes 24 s vs 34 s previously", with the
+  command and the machine's processor.
