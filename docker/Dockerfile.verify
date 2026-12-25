@@ -32,13 +32,13 @@ RUN set -eo pipefail; \
     have gzip || need+=(gzip);         `# tar -z execs this; not built in` \
     echo "==> verify image lacks: ${need[*]:-nothing}"; \
     if [ ${#need[@]} -gt 0 ]; then \
-      if   command -v dnf     >/dev/null 2>&1; then dnf -y install "${need[@]}" && dnf clean all; \
+      if   command -v dnf     >/dev/null 2>&1; then dnf -y install "${need[@]}"; dnf clean all; \
       elif command -v zypper  >/dev/null 2>&1; then \
         zypper --non-interactive install "${need[@]}" || [ $? -eq 106 ]; \
         rpm -q "${need[@]}"; zypper clean -a; \
       elif command -v apt-get >/dev/null 2>&1; then \
-        apt-get update && apt-get install -y --no-install-recommends "${need[@]}" \
-          && rm -rf /var/lib/apt/lists/*; \
+        apt-get update; apt-get install -y --no-install-recommends "${need[@]}"; \
+        rm -rf /var/lib/apt/lists/*; \
       else echo "unsupported base image" >&2; exit 1; fi; \
     fi
 

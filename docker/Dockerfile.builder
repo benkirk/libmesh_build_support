@@ -95,12 +95,12 @@ RUN set -eo pipefail; \
       case "$PM" in \
         dnf)    if [ ${#rel[@]} -gt 0 ]; then echo "==> host repos: ${rel[*]}"; dnf -y install "${rel[@]}"; fi; \
                 if [ ${#en[@]} -gt 0 ]; then echo "==> enabling: ${en[*]}"; fi; \
-                dnf -y "${en[@]}" install ${HOST_EXTRAS} && dnf clean all \
-                  && rpm -q ${HOST_EXTRAS} ;; \
+                dnf -y "${en[@]}" install ${HOST_EXTRAS}; \
+                rpm -q ${HOST_EXTRAS}; dnf clean all ;; \
         zypper) zypper --non-interactive install ${HOST_EXTRAS} || [ $? -eq 106 ]; \
                 rpm -q ${HOST_EXTRAS}; zypper clean -a ;; \
-        apt)    apt-get update && apt-get install -y --no-install-recommends ${HOST_EXTRAS} \
-                  && rm -rf /var/lib/apt/lists/* && dpkg -s ${HOST_EXTRAS} | grep '^Package:' ;; \
+        apt)    apt-get update; apt-get install -y --no-install-recommends ${HOST_EXTRAS}; \
+                dpkg -s ${HOST_EXTRAS} | grep '^Package:'; rm -rf /var/lib/apt/lists/* ;; \
       esac; \
     fi
 
