@@ -16,7 +16,7 @@ Most surprises come from that. Paths are relative to a libMesh worktree
 
 ## Read first
 
-1. `AGENTS.md` at the top of the libMesh tree: upstream's own rules for
+1. AGENTS.md at the top of the libMesh tree: upstream's own rules for
    changes, commits, tests and pull request text. It wins over this file.
 2. The issue for your stack key (`gh issue view N -R benkirk/libmesh`).
 3. The design sections it links, in `doc/structured_mesh/` of the worktree.

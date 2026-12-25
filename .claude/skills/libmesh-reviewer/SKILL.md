@@ -105,7 +105,8 @@ upstream's code.
 ## The report
 
 Write `$LIBMESH_RUNS/results/review-KEY-<short sha>.md`; outside the stack the
-branch stands for the key, and a plan's report is `review-NAME-plan.md`:
+branch stands for the key. A plan's report is
+`$LIBMESH_RUNS/results/review-NAME-plan.md`. It holds:
 
 - the head commit and what you read, and whether you only read it;
 - verdict in one sentence: ready, ready once the listed findings are fixed,
