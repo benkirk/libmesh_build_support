@@ -156,6 +156,14 @@ libmesh_configure () {
     log "XDR: via CPPFLAGS and LIBS (this libMesh has no --with-xdr-include)"
   fi
 
+  # libMesh 1.9 bundles qhull and installs it as two static archives, which
+  # libmesh-config then names to every consumer.  relocate/slim.sh removes every
+  # .a, so nothing would link.  Off, where the flag exists.
+  local qhull_flags=()
+  if grep -q -- '--disable-qhull' "${src}/configure"; then
+    qhull_flags=( --disable-qhull )
+  fi
+
   # ${arr[@]+"${arr[@]}"} rather than a bare "${arr[@]}": under 'set -u' an empty
   # array expansion is an unbound-variable error in bash before 4.4, and
   # almalinux:8 ships 4.4.19 -- close enough to the line to not stand on it.
@@ -181,6 +189,7 @@ libmesh_configure () {
       --with-vexcl=no \
       --with-eigen-include="${STACK}/include/eigen3" \
       ${xdr_flags[@]+"${xdr_flags[@]}"} \
+      ${qhull_flags[@]+"${qhull_flags[@]}"} \
       PETSC_DIR="${STACK}" \
       LIBS="-lm -L${STACK}/lib -lz${xdr_libs}" \
       --disable-dap \
