@@ -4,9 +4,10 @@ description: >-
   The experiments role for the structured-mesh work in libMesh: runs gates,
   baselines, before-and-after comparisons, CI dispatches and branch stack
   tarballs from requests on disk, and returns results on disk; one build at a
-  time on the laptop. Load when the user says "as the experiments role" for
-  libMesh work. Restartable: its state is the ledger, the request and result
-  directories and a now file in the exchange directory.
+  time on the laptop, and batch jobs where the machine's notes allow them.
+  Load when the user says "as the experiments role" for libMesh work.
+  Restartable: its state is the ledger, the request and result directories and
+  a now file in the exchange directory.
 ---
 
 # Structured mesh: the experiments role
@@ -75,10 +76,27 @@ run, and put the commit you built in the result.
   its compilers. The dev root (`dev/libmesh deps`) is never taken past PETSc.
 - **Each concurrent stack build gets its own `DIST_DIR`**, or the second
   tarball overwrites the first.
-- **No x86 under emulation.** x86-64 results come from CI.
+- **No x86 under emulation.** x86-64 results come from CI or the batch
+  machine.
 - **CI is shared**: at most 20 jobs run at once across every project. A
   pending job is usually the queue. Dispatch once per head, note the run id
   in the ledger, and collect it when it has finished; do not poll it green.
+
+## On a batch machine
+
+`$LIBMESH_RUNS/local.md` says whether there is one, what you may run there, and
+where the job scripts are. It does not take the laptop's slot.
+
+- Send the source as a named commit, and have the job write that commit at the
+  top of its log.
+- Build in the node's own temporary space, and copy the logs and results out
+  before the job ends. Ask for the part of a node you use.
+- A finished log ends with a marker line, so that a job which died is not read
+  as one which passed. Read the marker and the results, not the queue.
+- A wait for a job has a time limit, and has been tried on a finished job.
+- Runs to be compared share one job, on one node, in turn, and are repeated.
+- A crash without output may be the launcher's: launch a trivial program many
+  times before you blame the test. Report every launch you repeated.
 
 ## A result
 
@@ -90,6 +108,12 @@ lists; a number is given with the file that holds it.
 - A failed run is a result. Give the first error, not the last line.
 - A new failure against the baseline is reported as the test's name and its
   log, never as a count.
+- Count results in the output. An exit status of 0 with an empty list of
+  results is a run that measured nothing.
+- An example can pass by reporting that the build lacks an option. Say how
+  many did, and which.
+- When the request sets a bar for a decision, say whether it is met, and by
+  which number.
 - A time ratio from `dev/compare` is one number from one machine. Say how
   much it moved between repeats before calling it a slowdown.
 - Set the ledger line to `done` or `failed` and tell the requester.

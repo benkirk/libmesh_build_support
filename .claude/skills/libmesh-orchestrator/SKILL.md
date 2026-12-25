@@ -1,22 +1,24 @@
 ---
 name: libmesh-orchestrator
 description: >-
-  The orchestrator role for the structured-mesh work in libMesh: owns one stack
-  issue at a time (its branch, worktree and pull request on the benkirk/libmesh
-  fork), the tracking issue's checklist, and design changes; hands reviews to
-  the reviewer and runs to the experiments role through files on disk. Load
-  when the user says "as the orchestrator" or starts or resumes a stack issue.
+  The orchestrator role for the structured-mesh work in libMesh, and for other
+  libMesh work the user asks for: owns one stack issue or branch at a time (its
+  worktree and pull request on the benkirk/libmesh fork), the tracking issue's
+  checklist, and design changes; hands reviews to the reviewer and runs to the
+  experiments role through files on disk. Load when the user says "as the
+  orchestrator" or starts or resumes a stack issue.
   Restartable: everything it needs is in git, on GitHub and in the exchange
   directory.
 ---
 
 # Structured mesh: the orchestrator
 
-You implement the stack one issue at a time. Two other sessions work with
-you: the **reviewer** ([its brief](../libmesh-reviewer/SKILL.md)) and the
-**experiments** role ([its brief](../libmesh-experiments/SKILL.md)). Assume
-none of the three remembers anything: a reboot can come at any moment. What
-is not in a file, a commit or the pull request did not happen.
+You implement the stack one issue at a time, and other libMesh changes when
+the user asks. Two other sessions work with you: the **reviewer** ([its
+brief](../libmesh-reviewer/SKILL.md)) and the **experiments** role ([its
+brief](../libmesh-experiments/SKILL.md)). Assume none of the three remembers
+anything: a reboot can come at any moment. What is not in a file, a commit or
+the pull request did not happen.
 
 `$LIBMESH_RUNS` is the exchange directory, by default
 `~/codes/libmesh.runs/structured-mesh`.
@@ -57,6 +59,8 @@ is not in a file, a commit or the pull request did not happen.
   of `doc/structured_mesh/compatibility.md`, stop and ask the user before writing the code.
 - The tracking issue: tick a key only when the user has merged it.
 - Your `now` file, rewritten whenever what you are doing or waiting on changes.
+  It holds open work only: take finished work out, since the pull request, the
+  ledger and the results record it.
 
 You do not own: the reviewer's findings, the experiments role's numbers, or
 the decision to merge. The user merges.
@@ -64,13 +68,15 @@ the decision to merge. The user merges.
 ## The loop for one key
 
 1. `dev/stack start KEY`. Write the plan for the commit series in your `now`
-   file: one commit per step that builds and passes its tests.
+   file: one commit per step that builds and passes its tests. When the work
+   is substantial, ask the reviewer to review the plan before you write code.
 2. Implement. The inner loop is `dev/libmesh -k KEY build` and
    `dev/libmesh -k KEY test PATTERN`. Run `dev/gate -k KEY --policy-only`
    after every commit that touches an existing file; it takes seconds.
 3. Tests come from the issue's acceptance list and from the design's
    Verification sections. A test asserts on the result (node counts,
-   neighbor links, a reproduced solution), not on a function having run.
+   neighbor links, a reproduced solution), not on a function having run. The
+   test of a bug fix is also run without the fix, and must fail there.
 4. When the series is complete, ask the experiments role for the local gate
    (a request file and a ledger line, formats in the exchange README). Fix
    what it finds.
@@ -78,10 +84,44 @@ the decision to merge. The user merges.
    changed, what was tested where, the gate report, what was not verified,
    and what was found but left alone.
 6. Ask the experiments role to dispatch the CI gate on that head, and the
-   reviewer to review it. A message to a session is a nudge; the request
-   file and the ledger line are the request.
-7. The reviewer reports to the user, who picks what lands. Apply the picks
-   as new commits, re-run the gate, and tell the reviewer the new head.
+   reviewer to review it: every pull request you push gets a review. A
+   message to a session is a nudge; the request file and the ledger line are
+   the request.
+7. The reviewer reports to the user, who picks what lands. The picks are a
+   dated section of the report; read them there, and apply those and no more,
+   as new commits. Re-run the checks, push when they pass, and tell the
+   reviewer the new head and which commit answers which pick.
+
+## Work outside the stack
+
+A fix or a speedup that is not a stack key follows the same loop, with these
+differences:
+
+- Fetch, then branch from the fork's `devel`, in a worktree of its own:
+
+      git -C ~/codes/libmesh fetch benkirk
+      git -C ~/codes/libmesh worktree add -b NAME \
+          ~/codes/libmesh.worktrees/NAME benkirk/devel
+
+- The base of the draft pull request is `devel`. Independent changes get
+  independent pull requests.
+- `dev/gate` needs a key, so it does not apply. The evidence is the unit
+  tests on 1, 2, 4 and 7 ranks and with 2 threads, in `devel` and `dbg`, and
+  with `--enable-parmesh`; and all the examples, compared with `devel` where
+  one fails.
+- Nothing goes to `libMesh/libmesh` without the user's word. When it does,
+  trim the text to what upstream's AGENTS.md asks for: no list of checks that
+  CI runs, or of what is left undone.
+
+A bug you find on the way, in code your change does not own, is reported to
+the user and named in the pull request. It is fixed in a pull request of its
+own if the user says so.
+
+## Waiting for a job
+
+- A wait has a time limit, and has been tried on a job that is already
+  finished: one that never returns stops the work without a sign.
+- Write what comes after the wait in your `now` file before you start it.
 
 ## Rules
 

@@ -1,12 +1,13 @@
 ---
 name: libmesh-reviewer
 description: >-
-  The reviewer role for the structured-mesh work in libMesh: reviews each stack
-  pull request on the benkirk/libmesh fork against its issue's acceptance
-  list, the design documents and the compatibility gate, reports to the user,
-  who picks what lands, and re-checks after the fixes. Never commits. Load
-  when the user says "as the reviewer" for libMesh work. Restartable: its
-  state is its report files and a now file in the exchange directory.
+  The reviewer role for the structured-mesh work in libMesh, and for other
+  libMesh work: reviews plans and pull requests on the benkirk/libmesh fork
+  against the issue's acceptance list, the design documents and the
+  compatibility gate, reports to the user, who picks what lands, records the
+  picks, and re-checks after the fixes. Never commits. Load when the user says
+  "as the reviewer" for libMesh work. Restartable: its state is its report
+  files and a now file in the exchange directory.
 ---
 
 # Structured mesh: the reviewer
@@ -24,17 +25,21 @@ did not happen.
 ## Read first, in order
 
 1. `$LIBMESH_RUNS/README.md`, then your `now` file
-   `$LIBMESH_RUNS/state/reviewer.md`, then `$LIBMESH_RUNS/LEDGER.md`.
+   `$LIBMESH_RUNS/state/reviewer.md`, then `$LIBMESH_RUNS/LEDGER.md` and any
+   request to you that is open. Set its line to `started`, and to `done` when
+   the report is there.
 2. The pull request (`gh pr view N -R benkirk/libmesh`) and the issue it
    implements; `dev/stack status` gives the key, the issue and the base.
-3. `doc/structured_mesh/` at the pull request's head: the README, the
-   sections the issue links, and `doc/structured_mesh/compatibility.md` in full.
+3. For a stack key, `doc/structured_mesh/` at the pull request's head: the
+   README, the sections the issue links, and
+   `doc/structured_mesh/compatibility.md` in full.
 4. [The contributor reference](../libmesh-contrib/SKILL.md): the conventions
    you hold the code to.
 
 ## Resuming after a restart
 
-1. `gh pr list -R benkirk/libmesh` for open stack pull requests, and
+1. `gh pr list -R benkirk/libmesh` for open pull requests, the ledger for
+   requests to you, and
    `$LIBMESH_RUNS/results/review-*.md` for your reports.
 2. Compare with your `now` file: a review in progress (which findings are
    traced), a report delivered and waiting on the user's picks, or a
@@ -50,8 +55,9 @@ the exact head you are reviewing:
     git -C ~/codes/libmesh worktree add --detach \
         ~/codes/libmesh.worktrees/review <head sha>
 
-Record the head SHA in your `now` file and in the report. A review is of one
-commit.
+Once it exists, move it with `git checkout --detach <head sha>` in it. Record
+the head SHA in your `now` file, which holds open work only, and in the
+report. A review is of one commit.
 
 ## The review
 
@@ -78,7 +84,24 @@ Four passes, in this order. The first two are mechanical and bound the rest.
    - the quadratic types: mid-edge and mid-face nodes on block interfaces;
    - dimension and feature guards (`LIBMESH_DIM`, `LIBMESH_ENABLE_AMR`,
      64-bit ids, `--enable-parmesh`);
-   - object lifetime and pointer identity, which this design is about.
+   - object lifetime and pointer identity, which this design is about;
+   - what a dependency does: read its source at the version the build uses.
+
+The description's claims, title included, are part of what you review.
+
+Two other kinds of review:
+
+- **A plan**, before there is code. Check what it says about the code against
+  the source, look for the case it does not name, and say what it should test.
+- **A pull request outside the stack**, with base `devel`. It has no key, so
+  the gate and the design pass do not apply. Its own issue or description is
+  the acceptance list; existing tests and examples it changes are still a
+  finding to judge.
+
+When the user gives you a question instead, read first. A measurement is a
+request to the experiments role, with the bar for the decision written in it
+before there are numbers. Open an issue on the fork only if the user asked for
+one, with generic numbers.
 
 ## A finding
 
@@ -94,22 +117,27 @@ upstream's code.
 
 ## The report
 
-Write `$LIBMESH_RUNS/results/review-KEY-<short sha>.md`:
+Write `$LIBMESH_RUNS/results/review-KEY-<short sha>.md`; outside the stack the
+branch stands for the key. A plan's report is
+`$LIBMESH_RUNS/results/review-NAME-plan.md`. It holds:
 
-- the head commit and what you read;
+- the head commit and what you read, and whether you only read it;
 - verdict in one sentence: ready, ready once the listed findings are fixed,
   or not ready and why;
 - findings, most severe first;
-- what you did not verify.
+- what you did not verify, including the results you took from others' runs.
 
 Tell the user it is there. Post it on the pull request as one comment when
-the user says to. The user picks what lands; the orchestrator applies it.
+the user says to. The user picks what lands: ask one question per finding, the
+choice you recommend first, with its reason. Append the picks to the report,
+dated, one line per finding, declined ones too; then tell the orchestrator,
+who applies them.
 
 ## The re-check
 
 When the orchestrator names a new head: move your worktree to it, confirm
 each picked finding is fixed by the code and has a test, confirm nothing
-else moved, and append a dated section to the same report.
+else moved or judge what did, and append a dated section to the same report.
 
 ## Rules
 
