@@ -23,6 +23,8 @@ FROM ${BASE_IMAGE}
 
 SHELL ["/bin/bash", "-c"]
 
+# zypper exits 106 when it skipped a repository it could not refresh, having
+# installed what it was asked for from the others.  See Dockerfile.builder.
 RUN set -eo pipefail; \
     have () { command -v "$1" >/dev/null 2>&1; }; \
     need=(); \
@@ -31,7 +33,9 @@ RUN set -eo pipefail; \
     echo "==> verify image lacks: ${need[*]:-nothing}"; \
     if [ ${#need[@]} -gt 0 ]; then \
       if   command -v dnf     >/dev/null 2>&1; then dnf -y install "${need[@]}" && dnf clean all; \
-      elif command -v zypper  >/dev/null 2>&1; then zypper --non-interactive install "${need[@]}" && zypper clean -a; \
+      elif command -v zypper  >/dev/null 2>&1; then \
+        zypper --non-interactive install "${need[@]}" || [ $? -eq 106 ]; \
+        rpm -q "${need[@]}"; zypper clean -a; \
       elif command -v apt-get >/dev/null 2>&1; then \
         apt-get update && apt-get install -y --no-install-recommends "${need[@]}" \
           && rm -rf /var/lib/apt/lists/*; \
