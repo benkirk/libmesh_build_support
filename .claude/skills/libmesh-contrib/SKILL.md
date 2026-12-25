@@ -16,8 +16,11 @@ Most surprises come from that. Paths are relative to a libMesh worktree
 
 ## Read first
 
-1. AGENTS.md at the top of the libMesh tree: upstream's own rules for
-   changes, commits, tests and pull request text. It wins over this file.
+1. AGENTS.md at the top of the libMesh tree: upstream's own rules. It wins
+   over this file for code, commits and whatever goes upstream. A draft on
+   the fork, and a review, still say what was tested and what was not. How to
+   build and run is answered by `docs/LIBMESH-DEV.md` and
+   `$LIBMESH_RUNS/local.md`, so do not ask the user for it.
 2. The issue for your stack key (`gh issue view N -R benkirk/libmesh`).
 3. The design sections it links, in `doc/structured_mesh/` of the worktree.
 4. `doc/structured_mesh/compatibility.md`: the gate, and your key's row.

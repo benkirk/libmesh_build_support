@@ -10,7 +10,7 @@ and carries on.
 | `LEDGER.md` | one line per request and its state |
 | `requests/R-NN.md` | a request: who asks, what to run or review, on which commit, what answer is wanted |
 | `results/R-NN/` | the answer: `RESULT.md` first, then logs and result lists |
-| `results/review-NAME-SHA.md` | a review of one commit: findings, then the user's picks, then the re-check |
+| `results/review-NAME-SHA.md` | a review, named by the first head it read: findings, then the user's picks, then the re-check |
 | `results/gate-KEY-SHA.md` | a gate report, written by `dev/gate` |
 | `baseline/` | result lists of the integration branch, written by `dev/gate --record-baseline` |
 | `state/ROLE.md` | that role's `now` file: what it is doing and what it waits on; finished work is taken out |

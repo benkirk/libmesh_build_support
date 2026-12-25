@@ -107,8 +107,11 @@ differences:
   independent pull requests.
 - `dev/gate` needs a key, so it does not apply. The evidence is the unit
   tests on 1, 2, 4 and 7 ranks and with 2 threads, in `devel` and `dbg`, and
-  all the examples, compared with `devel` where one fails.
-- Nothing goes to `libMesh/libmesh` without the user's word.
+  with `--enable-parmesh`; and all the examples, compared with `devel` where
+  one fails.
+- Nothing goes to `libMesh/libmesh` without the user's word. When it does,
+  trim the text to what upstream's AGENTS.md asks for: no list of checks that
+  CI runs, or of what is left undone.
 
 A bug you find on the way, in code your change does not own, is reported to
 the user and named in the pull request. It is fixed in a pull request of its
