@@ -23,8 +23,8 @@ hasnt () { ! grep -qF -- "$2" <<<"$1" || { echo "$1" >&2; fail "$3"; }; }
 out="$(team up)"
 [ "$(grep -c '^--- ' <<<"${out}")" = 3 ] || fail "three roles are started"
 o="$(section orchestrator <<<"${out}")"; r="$(section reviewer <<<"${out}")"; e="$(section experiments <<<"${out}")"
-has "${o}" '--name libmesh\ orchestrator --remote-control libmesh\ orchestrator --model fable --effort high' "orchestrator defaults"
-has "${r}" '--name libmesh\ reviewer --remote-control libmesh\ reviewer --model opus --effort high' "reviewer defaults"
+has "${o}" '--name libmesh\ orchestrator --remote-control libmesh\ orchestrator --model opus --effort high' "orchestrator defaults"
+has "${r}" '--name libmesh\ reviewer --remote-control libmesh\ reviewer --model fable --effort medium' "reviewer defaults"
 has "${e}" '--name libmesh\ experiments --remote-control libmesh\ experiments --model sonnet --effort medium' "experiments defaults"
 has "${o}" 'Load the libmesh-orchestrator skill' "the kickoff names the role's skill"
 has "${o}" 'Nothing new was handed to you' "no seed: the orchestrator resumes"
@@ -53,8 +53,8 @@ if team up "${T}/no-such-file" >/dev/null 2>&1; then fail "a missing handoff pat
 if team up 99 >/dev/null 2>&1; then fail "a number that is neither issue nor pull request must be an error"; fi
 pass "a missing file and an unknown number are errors"
 
-out="$(LIBMESH_TEAM_REVIEWER_MODEL=fable LIBMESH_TEAM_EXPERIMENTS_EFFORT=low LIBMESH_TEAM_PERMISSION_MODE=auto team up)"
-has "$(section reviewer <<<"${out}")" '--model fable --effort high --permission-mode auto' "a model override, and the shared permission mode"
+out="$(LIBMESH_TEAM_REVIEWER_MODEL=opus LIBMESH_TEAM_EXPERIMENTS_EFFORT=low LIBMESH_TEAM_PERMISSION_MODE=auto team up)"
+has "$(section reviewer <<<"${out}")" '--model opus --effort medium --permission-mode auto' "a model override, and the shared permission mode"
 has "$(section experiments <<<"${out}")" '--model sonnet --effort low --permission-mode auto' "an effort override"
 pass "cells are overridable; one permission mode for all three"
 

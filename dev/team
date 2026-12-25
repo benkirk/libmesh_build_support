@@ -38,8 +38,8 @@ ROLES="orchestrator reviewer experiments"
 #   role          model    effort
 defaults () {
   case "$1" in
-    orchestrator) echo "fable high" ;;
-    reviewer)     echo "opus high" ;;
+    orchestrator) echo "opus high" ;;
+    reviewer)     echo "fable medium" ;;
     experiments)  echo "sonnet medium" ;;
   esac
 }
