@@ -58,8 +58,8 @@ dev/libmesh -k A1 -n 4 test CartesianMesh
   `git status` empty.
 - The configure options are the stack recipe's own
   (`pkgs/libmesh/configure-args.sh`), less two: dependency tracking stays on,
-  and `--enable-blocked-storage` stays off, since upstream devel does not
-  compile with it until libMesh PR 4699 merges. Add options with
+  and `--enable-blocked-storage` stays off, as upstream's tests run. A source
+  without libMesh PR 4699 does not compile with it. Add options with
   `LIBMESH_DEV_EXTRA`.
 - On a laptop shared with other sessions, each verb that compiles or runs
   takes the machine's one slot first and frees it on exit.
@@ -141,5 +141,5 @@ make PROFILE=master LIBMESH_GIT_URL=https://github.com/benkirk/libmesh.git \
 ```
 
 in a fresh compose project, as `README.md` describes. The recipe applies
-`pkgs/libmesh/patches/0002` (blocked storage) to a `1.9.0-pre` source, so the
-branch must not carry that fix itself.
+`pkgs/libmesh/patches/0003` to `0005` (sending a distributed mesh out) to a
+`1.9.0-pre` source, so the branch must not carry those changes itself.

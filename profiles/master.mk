@@ -12,10 +12,11 @@
 #
 #     make PROFILE=master LIBMESH_GIT_REF=<sha, tag or branch> all
 #
-# 786737b63d is master as of 2026-12-16.
+# a2ca2c5558 is devel as of 2026-12-23, 34 commits past master's 786737b63d: it has
+# the blocked-storage fix (libMesh PR 4699), which master does not.
 LIBMESH_VERSION  ?= 1.9.0-pre
 LIBMESH_SOURCE   ?= git
-LIBMESH_GIT_REF  ?= 786737b63dafe6d2e0512dcd9d558eeffc593847
+LIBMESH_GIT_REF  ?= a2ca2c555845246f41c1504854b9e49499793e54
 
 # The PETSc release MOOSE pins beside its own libMesh master commit.
 PETSC_VERSION    ?= 3.26.2
